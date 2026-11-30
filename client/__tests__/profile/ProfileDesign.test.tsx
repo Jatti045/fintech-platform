@@ -75,12 +75,15 @@ it("offers exactly System, Light, and Dark", () => {
   expect(button(tree, "System theme").props.accessibilityState.selected).toBe(
     true,
   );
-  for (const name of ["Light", "Dark", "System"])
-    act(() => button(tree, `${name} theme`).props.onPress());
-  expect(select.mock.calls.map((c) => c[0])).toEqual([
-    "Light",
-    "Dark",
-    "System",
+  const origin = { pageX: 180, pageY: 260 };
+  for (const name of ["Light", "Dark", "System"]) {
+    act(() =>
+      button(tree, `${name} theme`).props.onPress({ nativeEvent: origin }),
+    );
+  }
+  expect(select.mock.calls).toEqual([
+    ["Light", origin],
+    ["Dark", origin],
   ]);
   act(() => tree.unmount());
 });

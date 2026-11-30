@@ -1,8 +1,8 @@
 import FundleafLoader from "@/components/brand/FundleafLoader";
 import Constants from "expo-constants";
-import { BRAND, TYPE } from "@/constants/ThemePalettes";
+import { BRAND, TYPE, isDarkPalette } from "@/constants/ThemePalettes";
 import ScreenHeading from "@/components/global/ScreenHeading";
-import React from "react";
+import React, { useRef } from "react";
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   RefreshControl,
   KeyboardAvoidingView,
   Platform,
+  useColorScheme,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useProfile } from "@/hooks/profile/useProfile";
@@ -20,6 +21,11 @@ import ProfileHeader from "@/components/profile/ProfileHeader";
 import BankConnections from "@/components/profile/BankConnections";
 import AccentPicker from "@/components/profile/AccentPicker";
 import ThemeSwitcher from "@/components/profile/ThemeSwitcher";
+import AppearanceSweep, {
+  type AppearanceSweepHandle,
+} from "@/components/profile/AppearanceSweep";
+import type { AppearanceOrigin } from "@/types/profile/types";
+import type { ThemePreference } from "@/types/theme/types";
 import CurrencySelector from "@/components/profile/CurrencySelector";
 import NotificationsCard from "@/components/profile/NotificationsCard";
 import MonthlyIncome from "@/components/profile/MonthlyIncome";
@@ -31,6 +37,8 @@ import BuddyProfileSettings from "@/components/buddy/BuddyProfileSettings";
 import { isBuddyTabEnabled } from "@/features/buddy/config";
 
 export default function ProfileScreen() {
+  const deviceAppearance = useColorScheme();
+  const sweep = useRef<AppearanceSweepHandle>(null);
   const {
     user,
     THEME,
@@ -76,6 +84,15 @@ export default function ProfileScreen() {
     connectedItem,
     setConnectedItem,
   } = useProfile();
+
+  function selectAppearance(name: ThemePreference, origin?: AppearanceOrigin) {
+    const nextDark =
+      name === "Dark" || (name === "System" && deviceAppearance === "dark");
+    if (origin && nextDark !== isDarkPalette(THEME)) {
+      sweep.current?.play(origin);
+    }
+    void handleThemeSelect(name);
+  }
 
   return (
     <SafeAreaView
@@ -135,7 +152,7 @@ export default function ProfileScreen() {
             <ThemeSwitcher
               THEME={THEME}
               selectedTheme={selectedTheme}
-              onThemeSelect={handleThemeSelect}
+              onThemeSelect={selectAppearance}
             />
             <AccentPicker />
           </View>
@@ -234,6 +251,7 @@ export default function ProfileScreen() {
         onDismiss={() => setConnectedItem(null)}
       />
 
+      <AppearanceSweep ref={sweep} color={THEME.primary} />
       {uploading && <Loader msg="Uploading..." />}
       {deleting && <Loader msg="Deleting..." />}
     </SafeAreaView>

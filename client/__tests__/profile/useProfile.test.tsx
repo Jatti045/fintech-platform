@@ -10,6 +10,7 @@
 /// <reference types="jest" />
 
 import React from "react";
+import { Modal } from "react-native";
 import renderer from "react-test-renderer";
 import { Provider } from "react-redux";
 import { configureTestStore as configureStore } from "@/testUtils/configureTestStore";
@@ -410,8 +411,8 @@ describe("Profile financial reporting states", () => {
 });
 
 
-it("Profile exposes the saved System preference while rendering the effective palette and persists changes", async () => {
-  const { captured, store } = setup();
+it("persists all appearance preferences without showing a confirmation", async () => {
+  const { captured, store, tree } = setup();
   await renderer.act(async () => { await flush(); });
   expect(captured.current!.selectedTheme).toBe("System");
   for (const name of ["Dark", "Light", "System"] as const) {
@@ -419,6 +420,7 @@ it("Profile exposes the saved System preference while rendering the effective pa
     expect(store.getState().theme.selectedTheme).toBe(name);
     expect(captured.current!.selectedTheme).toBe(name);
     expect(require("@/utils/profile/profileService").persistTheme).toHaveBeenLastCalledWith(name);
+    expect(tree.root.findAllByType(Modal).some((modal) => modal.props.visible)).toBe(false);
   }
 });
 

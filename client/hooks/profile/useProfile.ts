@@ -44,6 +44,7 @@ import type { LinkSuccess } from "react-native-plaid-link-sdk";
 
 import { useThemedAlert } from "@/utils/themedAlert";
 import { extractErrorMessage } from "@/utils/extractErrorMessage";
+import { logger } from "@/utils/logger";
 import { clearRatesCache } from "@/utils/currencyConverter";
 import { DEFAULT_CURRENCY } from "@/constants/Currencies";
 import { pickProfileImage, persistTheme } from "@/utils/profile/profileService";
@@ -612,13 +613,13 @@ export function useProfile(): UseProfileReturn {
   const handleThemeSelect = useCallback(
     async (themeName: ThemePreference) => {
       dispatch(setTheme(themeName));
-      await persistTheme(themeName);
-      showAlert({
-        title: "Theme Changed",
-        message: `Theme changed to ${themeName}`,
-      });
+      try {
+        await persistTheme(themeName);
+      } catch (error) {
+        logger.warn("useProfile", "Failed to save appearance", error);
+      }
     },
-    [dispatch, showAlert],
+    [dispatch],
   );
 
   // ── currency ─────────────────────────────────────────────────────────────

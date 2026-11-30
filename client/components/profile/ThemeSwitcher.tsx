@@ -3,6 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { BRAND, TYPE } from "@/constants/ThemePalettes";
 import { useTheme } from "@/hooks/useRedux";
+import { hapticSelection } from "@/utils/haptics";
 import { THEME_OPTIONS } from "@/utils/profile/profileService";
 import type { ThemeSwitcherProps } from "@/types/profile/types";
 
@@ -22,7 +23,15 @@ export default function ThemeSwitcher({
           <TouchableOpacity
             key={name}
             activeOpacity={0.75}
-            onPress={() => onThemeSelect(name)}
+            onPress={(event) => {
+              if (selected) return;
+              const { pageX, pageY } = event.nativeEvent;
+              hapticSelection();
+              onThemeSelect(
+                name,
+                pageX || pageY ? { pageX, pageY } : undefined,
+              );
+            }}
             accessibilityRole="button"
             accessibilityLabel={`${name} theme`}
             accessibilityState={{ selected }}

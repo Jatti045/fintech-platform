@@ -48,10 +48,16 @@ export interface ProfileHeaderProps extends ThemedProps {
   onDeleteImage: () => void;
 }
 
+/** Origin of an appearance selection in root-view coordinates. */
+export interface AppearanceOrigin {
+  pageX: number;
+  pageY: number;
+}
+
 /** Props for ThemeSwitcher. */
 export interface ThemeSwitcherProps extends ThemedProps {
   selectedTheme: ThemePreference;
-  onThemeSelect: (name: ThemePreference) => void;
+  onThemeSelect: (name: ThemePreference, origin?: AppearanceOrigin) => void;
 }
 
 /** Props for CurrencySelector (the row that opens the picker). */
