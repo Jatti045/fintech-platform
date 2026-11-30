@@ -109,7 +109,7 @@ export const validateBudgetForm = (
       message: "Please enter category and limit",
     };
   const parsed = Number(limit);
-  if (isNaN(parsed) || parsed <= 0)
+  if (!Number.isFinite(parsed) || parsed < 0.01)
     return { valid: false, message: "Please enter a valid numeric limit" };
   return { valid: true };
 };

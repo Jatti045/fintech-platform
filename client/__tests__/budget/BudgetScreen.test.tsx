@@ -290,8 +290,7 @@ describe("BudgetScreen", () => {
     ]);
 
     expect(renderedText("Budgets")).toBe(true);
-    expect(renderedText("Total budgeted")).toBe(true); // BudgetHalo vitals
-    expect(renderedText("Left in your budget")).toBe(true);
+    expect(renderedText("Left across set limits")).toBe(true);
     expect(renderedText("Categories")).toBe(true);
     expect(renderedText("Food")).toBe(true);
     expect(renderedText("Transport")).toBe(true);

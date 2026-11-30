@@ -1,8 +1,7 @@
 /**
  * BudgetHeader component tests.
  *
- * Pure presentation: title/subtitle, the month badge, and the search bar
- * (shown only once budgets exist). Search state lives in `useBudgetScreen`.
+ * Pure presentation of the reporting month and budget actions.
  */
 
 /// <reference types="jest" />
@@ -19,7 +18,6 @@ import { Text, TextInput, TouchableOpacity } from "react-native";
 registerRendererCleanup();
 
 const textMock = Text as unknown as jest.Mock;
-const textInputMock = TextInput as unknown as jest.Mock;
 
 const store = configureStore({ reducer: { theme: themeReducer } });
 
@@ -29,9 +27,6 @@ function renderHeader(overrides: Partial<Props> = {}) {
   const props: Props = {
     month: 1,
     year: 2026,
-    showSearch: true,
-    searchQuery: "",
-    onSearchChange: jest.fn(),
     ...overrides,
   };
 
@@ -47,18 +42,6 @@ function renderHeader(overrides: Partial<Props> = {}) {
   return { props, tree };
 }
 
-function lastProps(
-  mock: jest.Mock,
-  matcher: (props: Record<string, unknown>) => boolean,
-): Record<string, any> | undefined {
-  const calls = mock.mock.calls;
-  for (let i = calls.length - 1; i >= 0; i--) {
-    const props = calls[i]?.[0];
-    if (props && matcher(props)) return props;
-  }
-  return undefined;
-}
-
 function renderedText(matches: string) {
   return textMock.mock.calls.some((call) => {
     const children = call[0]?.children;
@@ -71,7 +54,6 @@ function renderedText(matches: string) {
 
 beforeEach(() => {
   textMock.mockClear();
-  textInputMock.mockClear();
 });
 
 describe("BudgetHeader", () => {
@@ -90,39 +72,20 @@ describe("BudgetHeader", () => {
     expect(renderedText("Mar")).toBe(true);
   });
 
-  it("renders the search bar when budgets exist", () => {
-    renderHeader({ showSearch: true });
-
-    expect(
-      lastProps(
-        textInputMock,
-        (props) => props.accessibilityLabel === "Search budgets",
-      ),
-    ).toBeDefined();
-  });
-
-  it("hides the search bar before budgets exist", () => {
-    renderHeader({ showSearch: false });
-
-    expect(
-      lastProps(
-        textInputMock,
-        (props) => props.accessibilityLabel === "Search budgets",
-      ),
-    ).toBeUndefined();
-  });
-
-  it("forwards search changes to the callback", () => {
-    const { props } = renderHeader();
-
-    const input = lastProps(
-      textInputMock,
-      (props) => props.accessibilityLabel === "Search budgets",
-    );
-    renderer.act(() => {
-      input!.onChangeText("food");
+  it("keeps search out of the header and retains both explicit actions", () => {
+    const setup = jest.fn();
+    const { tree } = renderHeader({
+      onSetup: setup,
+      createAction: <Text>New Budget</Text>,
     });
-
-    expect(props.onSearchChange).toHaveBeenCalledWith("food");
+    expect(tree.root.findAllByType(TextInput)).toHaveLength(0);
+    expect(renderedText("New Budget")).toBe(true);
+    renderer.act(() => {
+      tree.root
+        .findAllByType(TouchableOpacity)
+        .find((node) => node.props.accessibilityLabel === "Smart Month Setup")
+        ?.props.onPress();
+    });
+    expect(setup).toHaveBeenCalledTimes(1);
   });
 });

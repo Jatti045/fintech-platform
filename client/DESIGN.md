@@ -28,7 +28,7 @@ Use 20 dp page gutters, a 4 dp spacing grid, 48 dp touch targets, and hairlines 
 - Home leads with the amount left after spending and identifies the income basis. When income is unavailable, the headline reports net spending or net credits. The compact cash flow ribbons retain tap selection. Monthly details show signed daily spending and the category breakdown. The budget preview separates spending outside set limits and surfaces overspent categories. A near-term estimated bill appears above recent transactions only in the current month.
 - The same reporting-month button opens a sheet on all three financial screens. The sheet supports previous/next, jump to current month, and swipe. A swipe commits the reporting period after settling.
 - Transaction search and creation share one row, with filters alongside the ledger. The category picker uses categories from transactions in the selected reporting month. Keep the virtualized list and original-currency references.
-- Budget creation and month setup share a toolbar. Keep the remaining figure, progress, and signed category balances in view. Category expansion exposes existing row actions.
+- Budgets and Home use the same totals for spending within set limits and outside them. The Categories section surfaces every overspent category ahead of others. Forms identify the reporting month, and Month setup validates each selected limit before applying the batch.
 - Profile groups appearance and the color scheme separately from reporting currency and bank settings.
 
 ## Motion

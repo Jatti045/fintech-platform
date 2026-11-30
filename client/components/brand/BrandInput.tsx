@@ -2,6 +2,7 @@ import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { SheetInputContext } from "@/components/sheets/FundleafSheet";
 import React, { forwardRef, useState, useContext, useCallback } from "react";
 import {
+  Platform,
   Text,
   TextInput,
   TextInputProps,
@@ -30,7 +31,8 @@ const BrandInput = forwardRef<TextInput, Props>(function BrandInput(
     },
     [ref],
   );
-  const Input = inSheet ? BottomSheetTextInput : TextInput;
+  const Input =
+    inSheet && Platform.OS !== "web" ? BottomSheetTextInput : TextInput;
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
   const toggleLabel = label.toLowerCase();

@@ -19,6 +19,7 @@ export const sheetInstances = new Map<
 export const BottomSheetModalProvider = ({ children }: any) => children;
 export const BottomSheetScrollView = ScrollView;
 export const BottomSheetTextInput = TextInput;
+export const BottomSheetFooter = ({ children }: any) => children;
 export const BottomSheetBackdrop = (props: any) => <View {...props} />;
 export const BottomSheetModal = forwardRef<any, any>(
   function MockSheet(props, ref) {
@@ -79,6 +80,7 @@ export const BottomSheetModal = forwardRef<any, any>(
         {props.handleComponent?.()}
         {props.backdropComponent?.({})}
         {props.children}
+        {props.footerComponent && React.createElement(props.footerComponent)}
       </View>
     ) : null;
   },

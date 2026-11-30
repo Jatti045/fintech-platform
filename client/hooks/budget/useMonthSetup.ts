@@ -5,6 +5,7 @@ import {
 } from "@/store/api/apiSlice";
 import { useThemedAlert } from "@/utils/themedAlert";
 import { hapticSuccess } from "@/utils/haptics";
+import { validateBudgetForm } from "@/utils/validation";
 import type { IBudgetSuggestion } from "@/types/budget/types";
 
 /**
@@ -46,6 +47,7 @@ export const useMonthSetup = ({
   const { showAlert } = useThemedAlert();
   const [edits, setEdits] = useState<EditableSuggestion[]>([]);
   const [applying, setApplying] = useState(false);
+  const applyInFlight = useRef(false);
   const currentKey = `${year}-${month}`;
   const lastInitializedKeyRef = useRef<string | null>(null);
 
@@ -136,40 +138,53 @@ export const useMonthSetup = ({
   const selectedCount = selectedEdits.length;
   const allSelected = edits.length > 0 && selectedCount === edits.length;
 
-  /** Applies only selected rows with a positive, valid limit. */
+  const invalidCategories = selectedEdits
+    .filter((row) => !validateBudgetForm(row.category, row.limitInput).valid)
+    .map((row) => row.category);
+  const selectedTotal = invalidCategories.length
+    ? null
+    : selectedEdits.reduce(
+        (total, row) => total + Math.round(Number(row.limitInput) * 100),
+        0,
+      ) / 100;
+
+  /** The action and the request cover exactly the same selected rows. */
   const apply = useCallback(async () => {
-    if (applying) return;
-    const items = selectedEdits
-      .map((e) => {
-        const numeric = Number(e.limitInput.replace(/[^0-9.]/g, ""));
-        return {
-          category: e.category,
-          limit: Number.isFinite(numeric) ? numeric : 0,
-        };
-      })
-      .filter((i) => i.limit > 0 && i.category.trim().length > 0);
-
-    if (items.length === 0) {
-      showAlert({
-        title: "Nothing to apply",
-        message: "Select at least one budget with a limit greater than zero.",
-      });
+    if (
+      applyInFlight.current ||
+      selectedEdits.length === 0 ||
+      invalidCategories.length > 0
+    )
       return;
-    }
-
+    const items = selectedEdits.map((row) => ({
+      category: row.category,
+      limit: Number(row.limitInput),
+    }));
+    applyInFlight.current = true;
     setApplying(true);
     try {
-      const result: any = await applyMutation({ month, year, items });
+      const result = await applyMutation({ month, year, items });
       if (!result.error && result.data?.success) {
+        const outcome = result.data.data;
         hapticSuccess();
         onOpenChange(false);
+        if (outcome?.skipped) {
+          showAlert({
+            title: "Some limits were skipped",
+            message: `${outcome.created + outcome.updated} budgets applied · ${outcome.skipped} skipped`,
+          });
+        }
         return;
       }
       showAlert({
         title: "Could not apply budgets",
         message:
           result.data?.message ??
-          result.error?.error ??
+          (typeof result.error === "object" &&
+          result.error &&
+          "error" in result.error
+            ? String(result.error.error)
+            : undefined) ??
           "Something went wrong. Please try again.",
       });
     } catch (err: any) {
@@ -178,10 +193,11 @@ export const useMonthSetup = ({
         message: err?.message || "Failed to apply budgets",
       });
     } finally {
+      applyInFlight.current = false;
       setApplying(false);
     }
   }, [
-    applying,
+    invalidCategories.length,
     selectedEdits,
     applyMutation,
     month,
@@ -198,6 +214,8 @@ export const useMonthSetup = ({
     isEmpty,
     applying,
     selectedCount,
+    selectedTotal,
+    invalidCategories,
     allSelected,
     currencyCode,
     refetch: query.refetch,

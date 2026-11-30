@@ -1,48 +1,37 @@
 import React, { useState } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useTheme } from "@/hooks/useRedux";
 import { formatCurrency } from "@/utils/helper";
 import { useFinancialReport } from "@/hooks/reporting/useFinancialReport";
 import { BRAND, TYPE } from "@/constants/ThemePalettes";
+import { compareBudgetUrgency } from "@/utils/budget/summarizeBudgetLimits";
+import SearchBar from "@/components/global/SearchBar";
+import HomeReportStatus from "@/components/home/HomeReportStatus";
 import BudgetHalo from "./BudgetHalo";
 import BudgetReservoirRow from "./BudgetReservoirRow";
 import UnbudgetedBudgetSection from "./UnbudgetedBudgetSection";
 import EmptyBudgetState from "./EmptyBudgetState";
-import DashboardState from "@/components/home/DashboardState";
-import DashboardCard from "@/components/home/DashboardCard";
-import type { DisplayBudget, IBudget } from "@/types/budget/types";
-import type { ITransaction } from "@/types/transaction/types";
+import type { IBudget } from "@/types/budget/types";
 
 export interface BudgetContentProps {
-  isInitialLoading: boolean;
-  hasBudgets: boolean;
+  refreshing: boolean;
   searchQuery: string;
-  filteredBudgets: DisplayBudget[];
-  budgetedBudgets: DisplayBudget[];
-  unbudgetedBudgets: DisplayBudget[];
-  selectedBudget?: DisplayBudget;
-  monthLabel: string;
-  activeCurrency: string;
-  transactions: ITransaction[];
+  onSearchChange: (query: string) => void;
+  selectedBudget?: IBudget;
   month: number;
   year: number;
   onToggle: (budget: IBudget) => void;
   onEdit: (budget: IBudget) => void;
   onDelete: (id: string) => void;
   onSetLimit: (budget: IBudget) => void;
-  /** Opens Smart Month Setup (empty state + unbudgeted section). */
   onSetup: () => void;
-  onClearSearch?: () => void;
 }
 
-/** Monthly reporting values stay independent of the category search and row selection. */
 export default function BudgetContent({
-  isInitialLoading,
+  refreshing,
   searchQuery,
+  onSearchChange,
   selectedBudget,
-  monthLabel,
-  activeCurrency,
   month,
   year,
   onToggle,
@@ -50,242 +39,177 @@ export default function BudgetContent({
   onDelete,
   onSetLimit,
   onSetup,
-  onClearSearch,
 }: BudgetContentProps) {
   const [showAllCategories, setShowAllCategories] = useState(false);
   const reporting = useFinancialReport(month, year);
   const report = reporting.report;
   const { THEME } = useTheme();
-  const isSearching = searchQuery.trim().length > 0;
-
-  const reportStatus = (reporting.error || reporting.stale) && (
-    <DashboardState
-      compact
-      loading={reporting.stale}
-      error={Boolean(reporting.error)}
-      message={
-        reporting.error
-          ? "Cached report · Refresh failed. Your last available figures are shown."
-          : "Cached report · Updating your monthly figures…"
-      }
-      onRetry={reporting.refetch}
+  const status = (
+    <HomeReportStatus
+      screen="Budgets"
+      reporting={reporting}
+      refreshing={refreshing}
     />
   );
-  if (!report)
-    return (
-      <DashboardCard padding={16}>
-        <DashboardState
-          loading={reporting.isFetching || isInitialLoading}
-          error={Boolean(reporting.error)}
-          message={
-            reporting.error
-              ? "Your budget report could not be loaded."
-              : reporting.isFetching || isInitialLoading
-                ? "Loading your budgets…"
-                : "Your budget report is unavailable. Pull to refresh or try again."
-          }
-          onRetry={reporting.refetch}
-        />
-        {!reporting.error && !reporting.isFetching && !isInitialLoading && (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Retry budget report"
-            onPress={reporting.refetch}
-            style={{ minHeight: 48, justifyContent: "center" }}
-          >
-            <Text style={{ color: THEME.primary, fontWeight: "600" }}>
-              Try again
-            </Text>
-          </TouchableOpacity>
-        )}
-      </DashboardCard>
-    );
-  if (!report.budgets.length)
-    return (
-      <>
-        {reportStatus}
-        <EmptyBudgetState onSetup={onSetup} />
-      </>
-    );
-  const allBudgets = report.budgets.map((b) => ({
-    ...b,
-    date: new Date(b.date),
-    displayLimit: b.limit,
-    displaySpent: b.spent,
+  if (!report) return status;
+
+  const allBudgets = report.budgets.map((budget) => ({
+    ...budget,
+    date: new Date(budget.date),
+    displayLimit: budget.limit,
+    displaySpent: budget.spent,
     displayCurrency: report.currency,
   }));
-  const matching = allBudgets.filter((b) =>
-    b.category.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-  );
-  const limited = matching.filter(
-    (b) => !b.autoCreated && !(b.limit <= 0 && b.spent > 0),
-  );
-  const unbudgeted = matching.filter(
-    (b) => b.autoCreated || (b.limit <= 0 && b.spent > 0),
-  );
-  const totalSpent = report.summary.netSpent;
+  if (allBudgets.length === 0) {
+    const hasSpendingActivity =
+      report.summary.netSpent !== 0 ||
+      report.grossExpenses > 0 ||
+      report.expenseCredits > 0;
+    return (
+      <>
+        {status}
+        {hasSpendingActivity ? (
+          <BudgetHalo report={report} onSetup={onSetup} />
+        ) : (
+          <EmptyBudgetState onSetup={onSetup} />
+        )}
+      </>
+    );
+  }
 
-  // Initial display limit: show 6 categories unless expanded or searching
-  const categoriesToShow =
-    showAllCategories || isSearching ? limited : limited.slice(0, 6);
+  const search = searchQuery.trim().toLowerCase();
+  const matching = allBudgets.filter(({ category }) =>
+    category.toLowerCase().includes(search),
+  );
+  const limited = matching
+    .filter(({ limit }) => Math.round(limit * 100) > 0)
+    .sort(compareBudgetUrgency);
+  const withoutLimits = matching.filter(
+    ({ limit }) => Math.round(limit * 100) <= 0,
+  );
+  const overspent = limited.filter(({ remaining }) => remaining < 0).length;
+  const defaultCount = Math.max(6, overspent);
+  const canShowMore = limited.length > defaultCount && !search;
+  const visible =
+    showAllCategories || search ? limited : limited.slice(0, defaultCount);
+  const attention = visible.filter(
+    (budget) =>
+      budget.remaining < 0 || (budget.utilizationPercentage ?? 0) >= 80,
+  );
+  const regular = visible.slice(attention.length);
+  const matchTotal =
+    matching.reduce((cents, row) => cents + Math.round(row.spent * 100), 0) /
+    100;
+  const showGroups = !search && attention.length > 0;
+  const groups = showGroups
+    ? [
+        { label: "Needs attention", rows: attention },
+        { label: "Other categories", rows: regular },
+      ]
+    : [{ label: "", rows: visible }];
 
   return (
     <>
-      {reportStatus}
-      {/* Monthly summary */}
-      <BudgetHalo
-        budgets={allBudgets}
-        monthlySpent={totalSpent}
-        monthLabel={monthLabel}
-        year={year}
-        currencyCode={report.currency}
-      />
-
-      {/* Category totals stay scoped to search; the monthly summary stays complete. */}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: BRAND.spacing.sm,
-          marginTop: 6,
-          marginBottom: 10,
-        }}
-      >
+      {status}
+      <BudgetHalo report={report} onSetup={onSetup} />
+      <View style={styles.categories}>
         <Text
           accessibilityRole="header"
           style={[TYPE.section, { color: THEME.textPrimary }]}
         >
           Categories
         </Text>
-
-        <Text
-          style={{
-            color: THEME.textSecondary,
-            fontSize: 13,
-            flexShrink: 1,
-            maxWidth: "100%",
-          }}
-        >
-          {isSearching
-            ? "Matching categories spent"
-            : "Total category spending"}{" "}
-          <Text style={{ color: THEME.textPrimary, fontWeight: "700" }}>
-            {formatCurrency(
-              matching.reduce((sum, b) => sum + b.spent, 0),
-              report.currency,
-            )}
-          </Text>
-        </Text>
-      </View>
-
-      {!matching.length && (
-        <View style={{ padding: BRAND.spacing.md, gap: BRAND.spacing.sm }}>
-          <Text style={{ color: THEME.textSecondary }}>
-            No budgets match “{searchQuery}”
-          </Text>
-          {onClearSearch && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Clear budget search"
-              onPress={onClearSearch}
-              style={{ minHeight: BRAND.touchTarget, justifyContent: "center" }}
-            >
-              <Text style={{ color: THEME.primary, fontWeight: "600" }}>
-                Clear search
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
-
-      {limited.length > 0 && (
-        <View
-          style={{
-            marginBottom: BRAND.spacing.sm,
-            borderRadius: BRAND.radius.card,
-            overflow: "hidden",
-          }}
-        >
-          {categoriesToShow.map((budget) => {
-            return (
-              <BudgetReservoirRow
-                key={budget.id}
-                budget={budget}
-                displayLimit={budget.displayLimit}
-                displaySpent={budget.displaySpent}
-                remaining={budget.remaining}
-                utilizationPercentage={budget.utilizationPercentage}
-                currencyCode={budget.displayCurrency || activeCurrency}
-                expanded={selectedBudget?.id === budget.id}
-                onToggle={onToggle}
-                onEdit={onEdit}
-                onDelete={onDelete}
-              />
-            );
-          })}
-
-          {/* "Show all categories >" expandable toggle */}
-          {limited.length > 6 && !isSearching && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={
-                showAllCategories
-                  ? "Show fewer categories"
-                  : "Show all categories"
-              }
-              accessibilityState={{ expanded: showAllCategories }}
-              activeOpacity={0.7}
-              onPress={() => setShowAllCategories((prev) => !prev)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                paddingHorizontal: 16,
-                paddingVertical: 14,
-                borderTopWidth: 1,
-                borderTopColor: THEME.border,
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Feather
-                  name="list"
-                  size={16}
-                  color={THEME.textSecondary}
-                  style={{ marginRight: 10 }}
-                />
-                <Text
-                  style={{
-                    color: THEME.textSecondary,
-                    fontSize: 13.5,
-                    fontWeight: "500",
-                  }}
-                >
-                  {showAllCategories
-                    ? "Show less"
-                    : `Show all categories (${limited.length})`}
-                </Text>
-              </View>
-
-              <Feather
-                name={showAllCategories ? "chevron-up" : "chevron-right"}
-                size={14}
-                color={THEME.textSecondary}
-              />
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
-
-      {/* Imported categories without limits retain their setup flow. */}
-      {unbudgeted.length > 0 && (
-        <UnbudgetedBudgetSection
-          budgets={unbudgeted}
-          onSetLimit={onSetLimit}
-          onUseSuggestions={onSetup}
+        <SearchBar
+          placeholder="Search budgets"
+          clearLabel="Clear budget search"
+          searchQuery={searchQuery}
+          setSearchQuery={onSearchChange}
         />
-      )}
+        {search && matching.length > 0 && (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[TYPE.caption, { color: THEME.textSecondary }]}
+          >
+            {matching.length} {matching.length === 1 ? "match" : "matches"} ·{" "}
+            {formatCurrency(Math.abs(matchTotal), report.currency)}{" "}
+            {matchTotal < 0 ? "net credits" : "net spending"}
+          </Text>
+        )}
+        {matching.length === 0 && (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[TYPE.body, { color: THEME.textSecondary }]}
+          >
+            No budgets match “{searchQuery.trim()}”
+          </Text>
+        )}
+        {groups.map(
+          ({ label, rows }) =>
+            rows.length > 0 && (
+              <View key={label} style={styles.group}>
+                {label && (
+                  <Text
+                    accessibilityRole="header"
+                    style={[TYPE.label, { color: THEME.textSecondary }]}
+                  >
+                    {label}
+                  </Text>
+                )}
+                <View style={styles.rows}>
+                  {rows.map((budget) => (
+                    <BudgetReservoirRow
+                      key={budget.id}
+                      budget={budget}
+                      displayLimit={budget.displayLimit}
+                      displaySpent={budget.displaySpent}
+                      remaining={budget.remaining}
+                      utilizationPercentage={budget.utilizationPercentage}
+                      currencyCode={report.currency}
+                      expanded={selectedBudget?.id === budget.id}
+                      onToggle={onToggle}
+                      onEdit={onEdit}
+                      onDelete={onDelete}
+                    />
+                  ))}
+                </View>
+              </View>
+            ),
+        )}
+        {canShowMore && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={
+              showAllCategories
+                ? "Show fewer categories"
+                : "Show all categories"
+            }
+            accessibilityState={{ expanded: showAllCategories }}
+            onPress={() => setShowAllCategories((value) => !value)}
+            style={styles.link}
+          >
+            <Text style={[TYPE.label, { color: THEME.primary }]}>
+              {showAllCategories
+                ? "Show fewer categories"
+                : `Show all ${limited.length} categories with limits`}
+            </Text>
+          </TouchableOpacity>
+        )}
+        <UnbudgetedBudgetSection
+          budgets={withoutLimits}
+          onSetLimit={onSetLimit}
+        />
+      </View>
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  categories: { gap: BRAND.spacing.sm },
+  group: { gap: BRAND.spacing.xs },
+  rows: { borderRadius: BRAND.radius.input, overflow: "hidden" },
+  link: {
+    minHeight: BRAND.touchTarget,
+    justifyContent: "center",
+    alignSelf: "flex-start",
+  },
+});

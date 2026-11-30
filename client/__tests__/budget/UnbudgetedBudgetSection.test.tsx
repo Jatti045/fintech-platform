@@ -38,17 +38,11 @@ const makeDisplayBudget = (
   ...overrides,
 });
 
-function renderSection(
-  budgets: DisplayBudget[],
-  onSetLimit = jest.fn(),
-) {
+function renderSection(budgets: DisplayBudget[], onSetLimit = jest.fn()) {
   renderer.act(() => {
     renderer.create(
       <Provider store={store}>
-        <UnbudgetedBudgetSection
-          budgets={budgets}
-          onSetLimit={onSetLimit}
-        />
+        <UnbudgetedBudgetSection budgets={budgets} onSetLimit={onSetLimit} />
       </Provider>,
     );
   });
@@ -95,16 +89,14 @@ describe("UnbudgetedBudgetSection", () => {
 
     expect(renderedText("Plaid")).toBe(true);
     expect(renderedText("Transport")).toBe(true);
-    expect(renderedText("Spent $40.00 — no limit")).toBe(true);
-    expect(renderedText("Spent $25.00 — no limit")).toBe(true);
+    expect(renderedText("$40.00 net spending")).toBe(true);
+    expect(renderedText("$25.00 net spending")).toBe(true);
   });
 
-  it("renders the limit portion when a display limit exists", () => {
-    renderSection([
-      makeDisplayBudget({ displayLimit: 100, displaySpent: 30 }),
-    ]);
+  it("labels negative net spending as credits", () => {
+    renderSection([makeDisplayBudget({ displaySpent: -30 })]);
 
-    expect(renderedText("Spent $30.00 of $100.00")).toBe(true);
+    expect(renderedText("$30.00 net credits")).toBe(true);
   });
 
   it("triggers onSetLimit with the tapped budget", () => {

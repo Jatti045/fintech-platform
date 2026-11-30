@@ -1,7 +1,6 @@
 import React from "react";
 import { Text, TouchableOpacity, View, StyleSheet } from "react-native";
 import { BRAND } from "@/constants/ThemePalettes";
-import SearchBar from "@/components/global/SearchBar";
 import { Feather } from "@expo/vector-icons";
 import { useAppDispatch, useAppSelector, useTheme } from "@/hooks/useRedux";
 import { setMonthYear } from "@/store/slices/calendarSlice";
@@ -11,18 +10,12 @@ import ScreenHeading from "@/components/global/ScreenHeading";
 export interface BudgetHeaderProps {
   month: number;
   year?: number;
-  showSearch: boolean;
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
   onSetup?: () => void;
   createAction?: React.ReactNode;
 }
 export default function BudgetHeader({
   month,
   year,
-  showSearch,
-  searchQuery,
-  onSearchChange,
   onSetup,
   createAction,
 }: BudgetHeaderProps) {
@@ -51,7 +44,7 @@ export default function BudgetHeader({
             onPress={onSetup}
             style={[styles.setup, { backgroundColor: THEME.subtleSurface }]}
           >
-            <Feather name="layers" size={18} color={THEME.primary} />
+            <Feather name="layers" size={16} color={THEME.primary} />
             <Text
               style={{ color: THEME.primary, fontSize: 13, fontWeight: "600" }}
             >
@@ -60,14 +53,6 @@ export default function BudgetHeader({
           </TouchableOpacity>
         )}
       </View>
-      {showSearch && (
-        <SearchBar
-          placeholder="Search budgets"
-          clearLabel="Clear budget search"
-          searchQuery={searchQuery}
-          setSearchQuery={onSearchChange}
-        />
-      )}
     </View>
   );
 }
@@ -77,7 +62,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: BRAND.spacing.sm,
+    gap: 6,
   },
   setup: {
     flexDirection: "row",
@@ -85,7 +70,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     minHeight: BRAND.touchTarget,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     borderRadius: BRAND.radius.input,
   },
 });

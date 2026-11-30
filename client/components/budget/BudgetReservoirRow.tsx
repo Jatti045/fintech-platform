@@ -57,7 +57,7 @@ const BudgetReservoirRow = React.memo(function BudgetReservoirRow({
   const remainingLabel =
     remainingAmount == null
       ? null
-      : formatCurrency(remainingAmount, currencyCode);
+      : formatCurrency(Math.abs(remainingAmount), currencyCode);
 
   return (
     <View
@@ -82,7 +82,7 @@ const BudgetReservoirRow = React.memo(function BudgetReservoirRow({
             aria-expanded={expanded}
             accessibilityHint="Show budget actions"
             accessibilityValue={{
-              text: `Allocated ${limitLabel}, spent ${spentLabel}, ${remainingLabel == null ? "set a limit to track remaining funds" : `${remainingLabel} remaining`}`,
+              text: `Allocated ${limitLabel}, spent ${spentLabel}, ${remainingLabel == null ? "set a limit to track remaining funds" : `${remainingLabel} ${ratio > 1 ? "over budget" : "remaining"}`}`,
             }}
             accessibilityLabel={`${capitalizeFirst(budget.category)} budget, ${limit > 0 ? `${percent}% used` : "no limit configured"}, ${status}`}
             onPress={() => {
@@ -117,8 +117,7 @@ const BudgetReservoirRow = React.memo(function BudgetReservoirRow({
                 ]}
               >
                 {remainingLabel ?? "No limit"}
-                {remainingLabel != null &&
-                  (ratio > 1 ? " · Over budget" : " left")}
+                {remainingLabel != null && (ratio > 1 ? " over" : " left")}
               </Text>
             </View>
             {limit > 0 && (
@@ -128,11 +127,6 @@ const BudgetReservoirRow = React.memo(function BudgetReservoirRow({
                 description={`${percent}% used, ${status}`}
                 color={statusColor}
               />
-            )}
-            {expanded && (
-              <Text style={[TYPE.caption, { color: statusColor }]}>
-                {status}
-              </Text>
             )}
           </TouchableOpacity>
           {expanded && (
@@ -203,7 +197,7 @@ export default BudgetReservoirRow;
 const styles = StyleSheet.create({
   row: {
     gap: BRAND.spacing.sm,
-    paddingVertical: 12,
+    paddingVertical: 10,
     paddingHorizontal: BRAND.spacing.md,
   },
   heading: {

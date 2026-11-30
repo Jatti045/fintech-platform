@@ -7,6 +7,10 @@ import { BRAND, TYPE } from "@/constants/ThemePalettes";
 import { formatCurrency } from "@/utils/helper";
 import type { IFinancialReport } from "@/types/financialSummary/types";
 import BudgetCategoryDetails from "./BudgetCategoryDetails";
+import {
+  compareBudgetUrgency,
+  summarizeBudgetLimits,
+} from "@/utils/budget/summarizeBudgetLimits";
 
 export default function BudgetOverview({
   report,
@@ -20,20 +24,9 @@ export default function BudgetOverview({
   const limited = report.budgets.filter(
     ({ limit }) => Math.round(limit * 100) > 0,
   );
-  const ordered = limited.sort((a, b) => {
-    if (a.remaining < 0 || b.remaining < 0) return a.remaining - b.remaining;
-    return (b.utilizationPercentage ?? 0) - (a.utilizationPercentage ?? 0);
-  });
-  const totals = limited.reduce(
-    (sum, budget) => ({
-      spent: sum.spent + Math.round(budget.spent * 100),
-      limit: sum.limit + Math.round(budget.limit * 100),
-    }),
-    { spent: 0, limit: 0 },
-  );
-  const remaining = (totals.limit - totals.spent) / 100;
-  const outside =
-    (Math.round(report.summary.netSpent * 100) - totals.spent) / 100;
+  const ordered = limited.sort(compareBudgetUrgency);
+  const { remaining, totalLimit, spendingWithinLimits, outside, percent } =
+    summarizeBudgetLimits(report.budgets, report.summary.netSpent);
   const over = limited.filter(({ remaining }) => remaining < 0);
   const format = (amount: number) => formatCurrency(amount, report.currency);
   const limitColor = remaining < 0 ? THEME.danger : THEME.primary;
@@ -70,8 +63,8 @@ export default function BudgetOverview({
       </View>
       {limited.length > 0 && (
         <ProgressTrack
-          percent={Math.round((totals.spent / totals.limit) * 100)}
-          description={`${format(totals.spent / 100)} net spending of ${format(totals.limit / 100)} across set limits`}
+          percent={percent ?? 0}
+          description={`${format(spendingWithinLimits)} net spending of ${format(totalLimit)} across set limits`}
           color={limitColor}
         />
       )}

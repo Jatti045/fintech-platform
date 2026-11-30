@@ -8,9 +8,11 @@ import DashboardState from "./DashboardState";
 export default function HomeReportStatus({
   reporting,
   refreshing,
+  screen = "Home",
 }: {
   reporting: ReturnType<typeof useFinancialReport>;
   refreshing: boolean;
+  screen?: "Home" | "Budgets";
 }) {
   const { THEME } = useTheme();
   const { report, isLoading, isFetching, error, stale, refetch } = reporting;
@@ -26,7 +28,9 @@ export default function HomeReportStatus({
           error={!pending}
           message={
             pending
-              ? "Loading your monthly report…"
+              ? screen === "Budgets"
+                ? "Loading your budgets…"
+                : "Loading your monthly report…"
               : "Could not load this month’s report."
           }
           onRetry={refetch}
@@ -66,7 +70,7 @@ export default function HomeReportStatus({
         compact
         loading
         message={
-          isFetching ? "Updating your monthly report…" : "Refreshing Home…"
+          isFetching ? "Updating your monthly report…" : `Refreshing ${screen}…`
         }
       />
     );

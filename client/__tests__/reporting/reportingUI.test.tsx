@@ -91,18 +91,12 @@ function texts(tree: renderer.ReactTestRenderer) {
     )
     .join(" | ");
 }
-const props: any = {
+const props: React.ComponentProps<typeof BudgetContent> = {
   month: 1,
   year: 2026,
-  monthLabel: "February",
-  activeCurrency: "USD",
   searchQuery: "",
-  filteredBudgets: [],
-  budgetedBudgets: [],
-  unbudgetedBudgets: [],
-  transactions: [],
-  hasBudgets: true,
-  isInitialLoading: false,
+  refreshing: false,
+  onSearchChange: jest.fn(),
   onToggle: jest.fn(),
   onEdit: jest.fn(),
   onDelete: jest.fn(),
@@ -120,35 +114,77 @@ beforeEach(() => {
 });
 const budgetSummaries = (tree: renderer.ReactTestRenderer) =>
   tree.root.findAll(
-    (node) =>
-      typeof node.props.monthlySpent === "number" &&
-      Array.isArray(node.props.budgets),
+    (node) => typeof node.props.report?.summary?.netSpent === "number",
   );
 
-test("budget search only changes matching rows and labeled subtotals, including no matches", () => {
+test("budget search changes matching rows and subtotals while keeping the month summary", () => {
   const tree = mount(<BudgetContent {...props} />);
-  expect(budgetSummaries(tree)[0].props.monthlySpent).toBe(600);
+  expect(budgetSummaries(tree)[0].props.report.summary.netSpent).toBe(600);
   expect(texts(tree)).not.toContain("Income context");
-  act(() => {
-    tree.update(<BudgetContent {...props} searchQuery="Food" />);
-  });
-  expect(budgetSummaries(tree)[0].props.monthlySpent).toBe(600);
-  expect(texts(tree)).not.toContain("Income context");
-  expect(
-    tree.root.findAll(
-      (n) => n.props.monthlySpent === 600 && Array.isArray(n.props.budgets),
-    )[0].props.budgets,
-  ).toHaveLength(2);
-  expect(texts(tree)).toContain("Matching categories spent");
-  act(() => {
-    tree.update(<BudgetContent {...props} searchQuery="No match" />);
-  });
-  expect(budgetSummaries(tree)[0].props.monthlySpent).toBe(600);
+  act(() => tree.update(<BudgetContent {...props} searchQuery="Food" />));
+  expect(budgetSummaries(tree)[0].props.report.summary.netSpent).toBe(600);
+  expect(budgetSummaries(tree)[0].props.report.budgets).toHaveLength(2);
+  expect(texts(tree)).toContain("1 match");
+  act(() => tree.update(<BudgetContent {...props} searchQuery="No match" />));
+  expect(budgetSummaries(tree)[0].props.report.summary.netSpent).toBe(600);
   expect(texts(tree)).toContain("No budgets match");
-  act(() => {
-    tree.unmount();
-  });
+  expect(texts(tree)).not.toContain("0 matches");
+  act(() => tree.unmount());
 });
+
+test("default list shows all overspent categories before categories on track", () => {
+  const template = report.budgets[0];
+  const regular = {
+    ...template,
+    id: "ok",
+    category: "Healthy category",
+    limit: 100,
+    spent: 25,
+    remaining: 75,
+    utilizationPercentage: 25,
+  };
+  const over = Array.from({ length: 7 }, (_, i) => ({
+    ...template,
+    id: `over-${i}`,
+    category: `Over category ${i}`,
+    limit: 100,
+    spent: 101 + i,
+    remaining: -1 - i,
+    utilizationPercentage: 101 + i,
+  }));
+  reporting.report = { ...report, budgets: [regular, ...over] };
+  const tree = mount(<BudgetContent {...props} />);
+  const content = texts(tree);
+  expect(content).toContain("Needs attention");
+  over.forEach(({ category }) => expect(content).toContain(category));
+  expect(content.indexOf("Over category 6")).toBeLessThan(
+    content.indexOf("Over category 0"),
+  );
+  expect(content).not.toContain("Healthy category");
+  act(() => tree.unmount());
+});
+
+test("a month with spending and zero budget rows keeps a spending summary and one setup action", () => {
+  reporting.report = { ...report, budgets: [] };
+  const tree = mount(<BudgetContent {...props} />);
+  expect(texts(tree)).toContain("Monthly net spending");
+  expect(texts(tree)).toContain(formatCurrency(600, "USD"));
+  expect(texts(tree)).not.toContain("No budgets yet");
+  const setup = tree.root
+    .findAllByType(TouchableOpacity)
+    .filter((n) => n.props.accessibilityLabel === "Set up my month");
+  expect(setup).toHaveLength(1);
+  act(() => tree.unmount());
+});
+
+test("an idle stale report shows its timestamp without an active loading message", () => {
+  reporting.stale = true;
+  const tree = mount(<BudgetContent {...props} />);
+  expect(texts(tree)).toContain("Report updated");
+  expect(texts(tree)).not.toContain("Updating your monthly report");
+  act(() => tree.unmount());
+});
+
 test.each(["loading", "error", "unavailable"])(
   "%s reports never fabricate numeric results",
   (state) => {
@@ -171,9 +207,9 @@ test("failed refresh keeps real cached figures and explicitly marks them stale",
   reporting.error = {};
   reporting.stale = true;
   const tree = mount(<BudgetContent {...props} />);
-  expect(texts(tree)).toContain("Cached report");
+  expect(texts(tree)).toContain("Showing your last available report.");
   expect(texts(tree)).toContain("Refresh failed");
-  expect(budgetSummaries(tree)[0].props.monthlySpent).toBe(600);
+  expect(budgetSummaries(tree)[0].props.report.summary.netSpent).toBe(600);
   act(() => {
     tree.unmount();
   });

@@ -9,7 +9,7 @@ import {
   useMonthSetup,
   type EditableSuggestion,
 } from "@/hooks/budget/useMonthSetup";
-import { BRAND } from "@/constants/ThemePalettes";
+import { BRAND, TYPE } from "@/constants/ThemePalettes";
 import BrandInput from "@/components/brand/BrandInput";
 import BrandButton from "@/components/brand/BrandButton";
 import { formatCurrency } from "@/utils/helper";
@@ -21,6 +21,7 @@ export interface MonthSetupModalProps {
   year: number;
   currencyCode: string;
   monthLabel?: string;
+  onCreateBudget?: () => void;
 }
 export default function MonthSetupModal({
   open,
@@ -29,6 +30,7 @@ export default function MonthSetupModal({
   year,
   currencyCode,
   monthLabel,
+  onCreateBudget,
 }: MonthSetupModalProps) {
   const { THEME } = useTheme();
   const {
@@ -39,6 +41,8 @@ export default function MonthSetupModal({
     isEmpty,
     applying,
     selectedCount,
+    selectedTotal,
+    invalidCategories,
     allSelected,
     refetch,
     setLimit,
@@ -65,6 +69,33 @@ export default function MonthSetupModal({
         year: "numeric",
         timeZone: "UTC",
       });
+  const hasSuggestions = !isLoading && !error && edits.length > 0;
+  const footer = hasSuggestions ? (
+    <View style={{ gap: BRAND.spacing.xs }}>
+      <Text
+        accessibilityLiveRegion="polite"
+        style={[
+          TYPE.caption,
+          {
+            color: invalidCategories.length
+              ? THEME.danger
+              : THEME.textSecondary,
+          },
+        ]}
+      >
+        {selectedTotal == null
+          ? "Fix or deselect the highlighted limits."
+          : `${formatCurrency(selectedTotal, currencyCode)} in selected limits`}
+      </Text>
+      <BrandButton
+        label={`Apply ${selectedCount} budget${selectedCount === 1 ? "" : "s"}`}
+        loading={applying}
+        loadingLabel="Applying…"
+        disabled={selectedCount === 0 || invalidCategories.length > 0}
+        onPress={() => void apply()}
+      />
+    </View>
+  ) : undefined;
   return (
     <FundleafSheet
       visible={open}
@@ -72,6 +103,7 @@ export default function MonthSetupModal({
       title="Smart Month Setup"
       dirty={dirty}
       busy={applying}
+      footer={footer}
     >
       <Text
         style={{
@@ -135,10 +167,11 @@ export default function MonthSetupModal({
               lineHeight: 22,
             }}
           >
-            There are no new suggestions for this month. Categories with manual
-            limits are left unchanged. You can create a budget or return after
-            more spending history is available.
+            You can set a limit manually now.
           </Text>
+          {onCreateBudget && (
+            <BrandButton label="Create a budget" onPress={onCreateBudget} />
+          )}
         </View>
       ) : (
         <>
@@ -179,21 +212,11 @@ export default function MonthSetupModal({
                 suggestion={s}
                 currencyCode={currencyCode}
                 disabled={applying}
+                invalid={invalidCategories.includes(s.category)}
                 onToggle={() => toggleSelected(s.category)}
                 onLimitChange={(v) => setLimit(s.category, v)}
               />
             ))}
-          </View>
-          <View style={{ paddingTop: BRAND.spacing.sm }}>
-            <BrandButton
-              label={`Apply ${selectedCount} budget${selectedCount === 1 ? "" : "s"}`}
-              loading={applying}
-              loadingLabel="Applying..."
-              disabled={selectedCount === 0}
-              onPress={() => {
-                void apply();
-              }}
-            />
           </View>
         </>
       )}
@@ -217,12 +240,14 @@ function SuggestionRow({
   suggestion,
   currencyCode,
   disabled,
+  invalid,
   onToggle,
   onLimitChange,
 }: {
   suggestion: EditableSuggestion;
   currencyCode: string;
   disabled: boolean;
+  invalid: boolean;
   onToggle: () => void;
   onLimitChange: (value: string) => void;
 }) {
@@ -313,6 +338,14 @@ function SuggestionRow({
         placeholder="0"
         editable={!disabled}
       />
+      {invalid && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[TYPE.caption, { color: THEME.danger }]}
+        >
+          Enter a limit of at least {formatCurrency(0.01, currencyCode)}.
+        </Text>
+      )}
     </View>
   );
 }

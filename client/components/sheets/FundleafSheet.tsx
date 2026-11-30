@@ -10,6 +10,8 @@ import {
   BottomSheetModal,
   BottomSheetBackdrop,
   BottomSheetScrollView,
+  BottomSheetFooter,
+  type BottomSheetFooterProps,
   type BottomSheetBackdropProps,
   type BottomSheetBackgroundProps,
 } from "@gorhom/bottom-sheet";
@@ -32,6 +34,7 @@ export default function FundleafSheet({
   onDismiss,
   title,
   children,
+  footer,
   dirty = false,
   busy = false,
   backdropDismiss = true,
@@ -40,6 +43,7 @@ export default function FundleafSheet({
   onDismiss: () => void;
   title: string;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   dirty?: boolean;
   busy?: boolean;
   backdropDismiss?: boolean;
@@ -174,6 +178,25 @@ export default function FundleafSheet({
     ),
     [THEME.sheetHandle],
   );
+  const renderFooter = useCallback(
+    (props: BottomSheetFooterProps) => (
+      <BottomSheetFooter {...props}>
+        <View
+          style={{
+            backgroundColor: sheetSurface(THEME),
+            borderTopWidth: 1,
+            borderColor: THEME.border,
+            paddingHorizontal: BRAND.gutter,
+            paddingTop: BRAND.spacing.sm,
+            paddingBottom: Math.max(insets.bottom, BRAND.spacing.md),
+          }}
+        >
+          {footer}
+        </View>
+      </BottomSheetFooter>
+    ),
+    [THEME, footer, insets.bottom],
+  );
   return (
     <BottomSheetModal
       ref={sheet}
@@ -201,6 +224,7 @@ export default function FundleafSheet({
         borderTopRightRadius: BRAND.radius.sheet,
       }}
       handleComponent={handle}
+      footerComponent={footer ? renderFooter : undefined}
       onChange={(index) => {
         if (index >= 0 && phase.current === "presenting") {
           phase.current = "open";
@@ -214,6 +238,7 @@ export default function FundleafSheet({
       <SheetInputContext.Provider value>
         <BottomSheetScrollView
           accessibilityViewIsModal
+          enableFooterMarginAdjustment={Boolean(footer)}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingHorizontal: BRAND.gutter,

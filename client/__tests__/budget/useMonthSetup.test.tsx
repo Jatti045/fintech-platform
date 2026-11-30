@@ -307,7 +307,7 @@ describe("useMonthSetup apply flow", () => {
     expect(controller.v).toBe(false);
   });
 
-  it("skips rows with zero or invalid limits and alerts without applying", async () => {
+  it("blocks the complete selection when even one selected limit is invalid", async () => {
     mockedApply.mockResolvedValue({
       success: true,
       data: {
@@ -322,7 +322,7 @@ describe("useMonthSetup apply flow", () => {
 
     renderer.act(() => {
       captured.current!.setLimit("Groceries", "0");
-      captured.current!.setLimit("Dining", "abc");
+      captured.current!.setLimit("Dining", "50");
     });
 
     await renderer.act(async () => {
@@ -330,6 +330,19 @@ describe("useMonthSetup apply flow", () => {
     });
 
     expect(mockedApply).not.toHaveBeenCalled();
+    expect(captured.current!.selectedCount).toBe(2);
+    expect(captured.current!.invalidCategories).toEqual(["Groceries"]);
+    expect(captured.current!.selectedTotal).toBeNull();
+    renderer.act(() => captured.current!.toggleSelected("Groceries"));
+    expect(captured.current!.selectedTotal).toBe(50);
+    await renderer.act(async () => {
+      await captured.current!.apply();
+    });
+    expect(mockedApply).toHaveBeenCalledWith({
+      month: 8,
+      year: 2026,
+      items: [{ category: "Dining", limit: 50 }],
+    });
   });
 
   it("prevents duplicate submission while applying", async () => {

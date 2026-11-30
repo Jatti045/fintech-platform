@@ -12,7 +12,6 @@ export { default as BudgetCategoryIcon } from "./BudgetCategoryIcon";
 
 export type { BudgetReservoirRowProps } from "./BudgetReservoirRow";
 export type { BudgetTrendCardProps } from "./BudgetTrendCard";
-export type { BudgetHaloProps, BudgetHaloItem } from "./BudgetHalo";
 export type { NewBudgetButtonProps } from "./NewBudgetButton";
 export type { BudgetHeaderProps } from "./BudgetHeader";
 export type { BudgetContentProps } from "./BudgetContent";

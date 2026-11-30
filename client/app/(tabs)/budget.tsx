@@ -1,4 +1,3 @@
-import FundleafLoader from "@/components/brand/FundleafLoader";
 import React from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -29,8 +28,7 @@ export default function BudgetScreen() {
     searchQuery,
     setSearchQuery,
     isSearching,
-    hasBudgets,
-    isInitialLoading,
+    hasSetLimits,
     refreshing,
     monthLabel,
     activeCurrency,
@@ -38,12 +36,8 @@ export default function BudgetScreen() {
     setOpenSheet,
     openSetup,
     editingBudget,
-    transactions,
     month,
     year,
-    filteredBudgets,
-    budgetedBudgets,
-    unbudgetedBudgets,
     selectedBudget,
     handleToggle,
     handleEditPress,
@@ -88,32 +82,18 @@ export default function BudgetScreen() {
             alignSelf: "center",
           }}
         >
-          {!isSearching && refreshing && (
-            <FundleafLoader
-              color={THEME.primary}
-              accessibilityLabel="Refreshing"
-            />
-          )}
           <BudgetHeader
             month={month}
             year={year}
-            showSearch={hasBudgets}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            onSetup={handleOpenSetup}
+            onSetup={hasSetLimits ? handleOpenSetup : undefined}
             createAction={<NewBudgetButton onPress={handleNewBudget} />}
           />
           <BudgetContent
-            isInitialLoading={isInitialLoading}
-            hasBudgets={hasBudgets}
+            key={`${year}-${month}`}
+            refreshing={refreshing}
             searchQuery={searchQuery}
-            filteredBudgets={filteredBudgets}
-            budgetedBudgets={budgetedBudgets}
-            unbudgetedBudgets={unbudgetedBudgets}
+            onSearchChange={setSearchQuery}
             selectedBudget={selectedBudget}
-            monthLabel={monthLabel}
-            activeCurrency={activeCurrency}
-            transactions={transactions}
             month={month}
             year={year}
             onToggle={handleToggle}
@@ -121,7 +101,6 @@ export default function BudgetScreen() {
             onDelete={handleDeleteBudget}
             onSetLimit={handleEditPress}
             onSetup={handleOpenSetup}
-            onClearSearch={() => setSearchQuery("")}
           />
         </View>
       </ScrollView>
@@ -138,6 +117,10 @@ export default function BudgetScreen() {
       <MonthSetupModal
         open={openSetup}
         onOpenChange={handleCloseSetup}
+        onCreateBudget={() => {
+          handleCloseSetup();
+          handleNewBudget();
+        }}
         month={month}
         year={year}
         currencyCode={activeCurrency}

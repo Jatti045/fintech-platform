@@ -1,13 +1,14 @@
 import FundleafSheet from "@/components/sheets/FundleafSheet";
 import { useSheetDismiss } from "@/components/sheets/useSheetDismiss";
-import React, { useEffect, useRef } from "react";
-import { useTheme, useUser } from "@/hooks/useRedux";
+import React, { useEffect, useRef, useState } from "react";
+import { useCalendar, useTheme, useUser } from "@/hooks/useRedux";
 import { useBudgetOperations } from "@/hooks/budget/useBudgetOperation";
 import { Text, TouchableOpacity, View } from "react-native";
 import { BRAND } from "@/constants/ThemePalettes";
 import BrandInput from "@/components/brand/BrandInput";
 import BrandButton from "@/components/brand/BrandButton";
 import PresetChips from "@/components/global/PresetChips";
+import { validateBudgetForm } from "@/utils/validation";
 
 export default function BudgetModal({
   openSheet,
@@ -22,6 +23,21 @@ export default function BudgetModal({
 }) {
   const { THEME } = useTheme();
   const user = useUser();
+  const { month, year } = useCalendar();
+  const period = new Date(Date.UTC(year, month, 1)).toLocaleDateString(
+    undefined,
+    {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    },
+  );
+  const settingLimit = Boolean(
+    editingBudget &&
+      Number(editingBudget.displayLimit ?? editingBudget.limit) <= 0,
+  );
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+
   const currencyCode = (user?.currency || "USD").toUpperCase();
   const {
     budgetCategory: category,
@@ -39,6 +55,7 @@ export default function BudgetModal({
       try {
         setCategory("");
         setLimit("");
+        setAttemptedSubmit(false);
       } catch {
         // ignore
       }
@@ -58,12 +75,19 @@ export default function BudgetModal({
     ? category !== String(editingBudget.category ?? "") ||
       limit !== String(editingBudget.displayLimit ?? editingBudget.limit ?? "")
     : Boolean(category || limit);
+  const validation = validateBudgetForm(category, limit);
   const close = useSheetDismiss(() => setOpenSheet(false), dirty, saving);
   return (
     <FundleafSheet
       visible={openSheet}
       onDismiss={close}
-      title={editingBudget ? "Update Budget" : "Create Budget"}
+      title={
+        settingLimit
+          ? `Set ${editingBudget.category} limit`
+          : editingBudget
+            ? "Update Budget"
+            : "Create Budget"
+      }
       dirty={dirty}
       busy={saving}
     >
@@ -74,18 +98,19 @@ export default function BudgetModal({
           lineHeight: 22,
         }}
       >
-        Choose a category and set its monthly spending limit. Amounts are saved
-        in {currencyCode}.
+        {period} · Limits are set in {currencyCode}.
       </Text>
-      <BrandInput
-        label="Category name"
-        value={category}
-        onChangeText={setCategory}
-        placeholder="e.g., Groceries"
-        accessibilityLabel="Budget category"
-        autoCapitalize="sentences"
-        editable={!saving}
-      />
+      {!settingLimit && (
+        <BrandInput
+          label="Category name"
+          value={category}
+          onChangeText={setCategory}
+          placeholder="e.g., Groceries"
+          accessibilityLabel="Budget category"
+          autoCapitalize="sentences"
+          editable={!saving}
+        />
+      )}
       <View style={{ gap: BRAND.spacing.sm }}>
         <BrandInput
           label={`Monthly limit (${currencyCode})`}
@@ -111,12 +136,25 @@ export default function BudgetModal({
           disabled={saving}
         />
       </View>
+      {attemptedSubmit && !validation.valid && (
+        <Text accessibilityLiveRegion="polite" style={{ color: THEME.danger }}>
+          {validation.message}
+        </Text>
+      )}
       <BrandButton
-        label={editingBudget ? "Update Budget" : "Save Budget"}
+        label={
+          settingLimit
+            ? "Save limit"
+            : editingBudget
+              ? "Update Budget"
+              : "Save Budget"
+        }
         loading={saving}
         loadingLabel="Saving budget..."
         onPress={() => {
           if (saving) return;
+          setAttemptedSubmit(true);
+          if (!validation.valid) return;
           if (editingBudget)
             void handleUpdateBudget(editingBudget, setOpenSheet);
           else void handleCreateBudget(setOpenSheet);

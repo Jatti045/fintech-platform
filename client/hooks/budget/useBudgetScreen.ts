@@ -45,7 +45,7 @@ export const useBudgetScreen = () => {
     currentMonth: calendar.month,
     currentYear: calendar.year,
   });
-  const budgets = budgetsQuery.data ?? NO_BUDGETS;
+  const budgets = budgetsQuery.currentData ?? NO_BUDGETS;
   const isLoading = budgetsQuery.isFetching;
 
   const transactions = useTransactions();
@@ -148,6 +148,7 @@ export const useBudgetScreen = () => {
     unbudgetedBudgets,
     selectedBudget,
     hasBudgets,
+    hasSetLimits: budgets.some(({ limit }) => Math.round(limit * 100) > 0),
     isInitialLoading,
     refreshing,
     monthLabel,

@@ -127,7 +127,7 @@ it.each(["Light", "Dark"])(
       />,
       theme,
     );
-    expect(text(tree)).toContain(formatCurrency(-17.34, "USD"));
+    expect(text(tree)).toContain(`${formatCurrency(17.34, "USD")} over`);
     expect(
       tree.root
         .findAllByType(TouchableOpacity)
@@ -177,40 +177,29 @@ it.each([
     tree.unmount();
   });
 });
-it("keeps full-month server spending in the summary", () => {
+it("separates spending within set limits from the full-month report", () => {
   const { tree } = mount(
     <BudgetHalo
-      budgets={budgetReport.budgets.map((b) => ({
-        ...b,
-        displayLimit: b.limit,
-        displaySpent: b.spent,
-      }))}
-      monthlySpent={1234.56}
-      monthLabel="February"
-      year={2026}
-      currencyCode="CAD"
+      report={{
+        ...budgetReport,
+        summary: { ...budgetReport.summary, netSpent: 1234.56 },
+      }}
+      onSetup={jest.fn()}
     />,
   );
-  expect(text(tree)).toContain(formatCurrency(1234.56, "CAD"));
-  expect(text(tree)).toContain("Over budget by");
-  expect(text(tree)).toContain("Total budgeted");
-  act(() => {
-    tree.unmount();
-  });
+  expect(text(tree)).toContain(
+    `${formatCurrency(616.81, "CAD")} net spending outside set limits`,
+  );
+  expect(text(tree)).toContain("Left across set limits");
+  expect(text(tree)).toContain(formatCurrency(232.25, "CAD"));
+  act(() => tree.unmount());
 });
 it("navigates months and exposes setup without a hidden search field", () => {
   const setup = jest.fn();
   const { tree, store } = mount(
-    <BudgetHeader
-      month={1}
-      year={2026}
-      showSearch
-      searchQuery=""
-      onSearchChange={jest.fn()}
-      onSetup={setup}
-    />,
+    <BudgetHeader month={1} year={2026} onSetup={setup} />,
   );
-  expect(tree.root.findAllByType(TextInput)).toHaveLength(1);
+  expect(tree.root.findAllByType(TextInput)).toHaveLength(0);
   act(() => button(tree, "Select month, February 2026").props.onPress());
   act(() => {
     tree.root.findByType(MonthPicker).props.onChange({ month: 0, year: 2026 });
@@ -232,10 +221,10 @@ it("validates then creates a budget with the existing month payload", async () =
   act(() => {
     button(tree, "Save Budget").props.onPress();
   });
-  await until(() => text(tree).includes("Missing Information"));
+  await until(() => text(tree).includes("Please enter category and limit"));
+  expect(text(tree)).toContain("February 2026");
   expect(budgetApi.create).not.toHaveBeenCalled();
   act(() => {
-    button(tree, "OK").props.onPress();
     input(tree, "Budget category").props.onChangeText("Groceries");
     input(tree, "Budget limit amount").props.onChangeText("500");
   });
@@ -415,29 +404,36 @@ it("protects an edited budget draft until discard is confirmed", () => {
 });
 
 it.each([
-  [0, 25, "No budget limits set", 0],
-  [100, 117, "117% of limits used, over budget", 100],
-  [100, -20, "-20% of limits used", 0],
+  [0, 25, "Monthly net spending", 25, null],
+  [100, 117, "Over set limits", 17, 100],
+  [100, -20, "Left across set limits", 120, 0],
 ] as const)(
   "keeps the summary accurate for limit %s and spending %s",
-  (limit, spent, description, progress) => {
+  (limit, spent, heading, amount, progress) => {
     const { tree } = mount(
       <BudgetHalo
-        budgets={[{ id: "edge", displayLimit: limit, displaySpent: spent }]}
-        monthlySpent={spent}
-        monthLabel="February"
-        year={2026}
-        currencyCode="CAD"
+        report={{
+          ...budgetReport,
+          summary: { ...budgetReport.summary, netSpent: spent },
+          budgets: [{ ...budgetReport.budgets[0], limit, spent }],
+        }}
+        onSetup={jest.fn()}
       />,
     );
-    const ring = tree.root
+    const track = tree.root
       .findAllByType("View" as any)
-      .find((n) => n.props.accessibilityLabel === "Overall budget progress")!;
-    expect(ring.props.accessibilityValue).toMatchObject({
-      now: progress,
-      text: description,
-    });
-    expect(text(tree)).toContain(formatCurrency(limit - spent, "CAD"));
+      .find((n) => n.props.accessibilityLabel === "Overall budget progress");
+    if (progress == null) {
+      expect(track).toBeUndefined();
+      expect(button(tree, "Set up my month")).toBeDefined();
+    } else {
+      expect(track?.props.accessibilityValue).toMatchObject({
+        now: progress,
+        text: `${formatCurrency(spent, "CAD")} net spending of ${formatCurrency(limit, "CAD")} across set limits`,
+      });
+    }
+    expect(text(tree)).toContain(heading);
+    expect(text(tree)).toContain(formatCurrency(amount, "CAD"));
     expect(text(tree)).not.toMatch(/NaN|Infinity/);
     act(() => tree.unmount());
   },
@@ -486,13 +482,7 @@ it.each(["Light", "Dark"])(
       addTransaction = jest.fn();
     const { tree } = mount(
       <>
-        <BudgetHeader
-          month={1}
-          year={2026}
-          showSearch={false}
-          searchQuery=""
-          onSearchChange={jest.fn()}
-        />
+        <BudgetHeader month={1} year={2026} />
         <NewBudgetButton onPress={addBudget} />
         <AddNewTransactionButton setOpenSheet={addTransaction} />
       </>,
