@@ -8,12 +8,12 @@ import CashFlowRibbons, { type CashFlowBranch } from "./CashFlowRibbons";
 export default function CashFlowPanel({
   income,
   spent,
-  remaining,
+  expected,
   currency,
 }: {
   income: number;
   spent: number;
-  remaining: number;
+  expected: boolean;
   currency: string;
 }) {
   const { THEME, selectedAccent } = useTheme();
@@ -25,35 +25,24 @@ export default function CashFlowPanel({
     branch: "left",
     trace: 0,
   });
-  const overIncome = remaining < 0;
-  const hasSplit = income > 0 && spent >= 0;
-  const share = income > 0 ? spent / income : 0;
-  const leftLabel = overIncome ? "Over income" : "Income left";
-  const choices = [
+  const share = spent / income;
+  // A split is meaningful only when both destinations have a positive share.
+  const hasSplit = share > 0 && share < 1;
+  const selectedBranch = selection.branch;
+  const figures = [
+    {
+      branch: "left",
+      label: expected ? "Expected income" : "Recorded income",
+      value: income,
+      color: THEME.success,
+    },
     {
       branch: "spent",
-      label: spent < 0 ? "Net credits" : "Spent",
+      label: spent < 0 ? "Net credits" : "Net spending",
       value: Math.abs(spent),
       color: spentColor,
     },
-    {
-      branch: "left",
-      label: leftLabel,
-      value: remaining,
-      color: overIncome ? THEME.danger : THEME.success,
-    },
   ] as const;
-
-  const context =
-    income <= 0
-      ? "No income recorded or planned for this month."
-      : spent < 0
-        ? "Expense credits exceed spending this month."
-        : overIncome
-          ? `Spending exceeds income by ${formatCurrency(-remaining, currency)}.`
-          : selection.branch === "spent"
-            ? `${Math.round(share * 100)}% of monthly income spent`
-            : `${Math.round((remaining / income) * 100)}% of monthly income left`;
 
   return (
     <View
@@ -65,65 +54,76 @@ export default function CashFlowPanel({
       {hasSplit && (
         <CashFlowRibbons
           spentColor={spentColor}
-          spentShare={Math.min(1, share)}
-          selected={selection.branch}
+          spentShare={share}
+          selected={selectedBranch}
           trace={selection.trace}
         />
       )}
-      <View style={styles.choices}>
-        {choices.map(({ branch, label, value, color }) => {
-          const selected = selection.branch === branch;
+      <View style={styles.figures}>
+        {figures.map(({ branch, label, value, color }) => {
+          const selected = hasSplit && selectedBranch === branch;
           const amount = formatCurrency(value, currency);
+          const content = (
+            <>
+              <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>
+                {label}
+              </Text>
+              <Text style={[TYPE.amount, { color: THEME.textPrimary }]}>
+                {amount}
+              </Text>
+            </>
+          );
+          const amountLayout =
+            amount.length > 14 ? styles.fullWidth : undefined;
+          if (!hasSplit)
+            return (
+              <View key={branch} style={[styles.figure, amountLayout]}>
+                {content}
+              </View>
+            );
           return (
             <TouchableOpacity
               key={branch}
               accessibilityRole="button"
               accessibilityLabel={`${label}, ${amount}`}
+              accessibilityHint={
+                branch === "left"
+                  ? "Highlights the income left ribbon"
+                  : "Highlights the spending ribbon"
+              }
               accessibilityState={{ selected }}
-              activeOpacity={0.75}
               onPress={() =>
                 setSelection((previous) => ({
                   branch,
                   trace: previous.trace + 1,
                 }))
               }
+              activeOpacity={0.75}
               style={[
-                styles.choice,
+                styles.figure,
+                amountLayout,
                 {
                   backgroundColor: selected
                     ? hexToRgba(color, 0.13)
                     : THEME.surfaceHover,
-                  borderColor: selected ? color : THEME.surfaceHover,
                 },
               ]}
             >
-              <View style={styles.label}>
-                <View
-                  aria-hidden
-                  style={[styles.dot, { backgroundColor: color }]}
-                />
-                <Text
-                  style={[
-                    TYPE.caption,
-                    { color: THEME.textSecondary, flexShrink: 1 },
-                  ]}
-                >
-                  {label}
-                </Text>
-              </View>
-              <Text style={[TYPE.amount, { color: THEME.textPrimary }]}>
-                {amount}
-              </Text>
+              {content}
             </TouchableOpacity>
           );
         })}
       </View>
-      <Text
-        accessibilityLiveRegion="polite"
-        style={[TYPE.caption, { color: THEME.textSecondary }]}
-      >
-        {context}
-      </Text>
+      {hasSplit && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[TYPE.caption, { color: THEME.textSecondary }]}
+        >
+          {selectedBranch === "spent"
+            ? `${Math.round(share * 100)}% of ${expected ? "expected" : "recorded"} income spent`
+            : `${100 - Math.round(share * 100)}% of ${expected ? "expected" : "recorded"} income left`}
+        </Text>
+      )}
     </View>
   );
 }
@@ -132,21 +132,18 @@ const styles = StyleSheet.create({
   panel: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: BRAND.radius.card,
-    padding: BRAND.spacing.md,
+    padding: BRAND.spacing.sm + BRAND.spacing.xs,
     gap: BRAND.spacing.sm,
   },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: BRAND.spacing.sm },
-  choice: {
-    flexBasis: 112,
+  figures: { flexDirection: "row", flexWrap: "wrap", gap: BRAND.spacing.sm },
+  figure: {
+    flexBasis: 108,
     flexGrow: 1,
     minHeight: BRAND.touchTarget,
-    borderWidth: 1,
     borderRadius: BRAND.radius.input,
-    paddingVertical: BRAND.spacing.sm,
-    paddingHorizontal: BRAND.spacing.sm + BRAND.spacing.xs,
-    gap: BRAND.spacing.xs,
+    padding: BRAND.spacing.sm,
+    gap: 2,
     justifyContent: "center",
   },
-  label: { flexDirection: "row", alignItems: "center", gap: BRAND.spacing.xs },
-  dot: { width: 7, height: 7, borderRadius: 4 },
+  fullWidth: { flexBasis: "100%" },
 });

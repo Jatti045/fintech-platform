@@ -87,7 +87,7 @@ export default function CashFlowRibbons({
   return (
     <Svg
       width="100%"
-      height={94}
+      height={56}
       viewBox="0 0 300 94"
       preserveAspectRatio="none"
       aria-hidden
@@ -117,7 +117,7 @@ export default function CashFlowRibbons({
         strokeWidth={3}
         strokeLinecap="round"
       />
-      <AnimatedCircle animatedProps={pulse} r={3} fill={color} opacity={0} />
+      <AnimatedCircle animatedProps={pulse} r={4} fill={color} opacity={0} />
     </Svg>
   );
 }

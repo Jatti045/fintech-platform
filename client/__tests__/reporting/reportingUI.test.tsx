@@ -2,7 +2,6 @@ import React from "react";
 import { TouchableOpacity } from "react-native";
 import renderer, { act } from "react-test-renderer";
 import MonthlyOverview from "@/components/home/MonthlyOverview";
-import FinancialMetrics from "@/components/home/FinancialMetrics";
 import BudgetContent from "@/components/budget/BudgetContent";
 import MonthlyIncome from "@/components/profile/MonthlyIncome";
 import { formatCurrency } from "@/utils/helper";
@@ -119,7 +118,12 @@ beforeEach(() => {
     refetch: jest.fn(),
   };
 });
-const budgetSummaries = (tree: renderer.ReactTestRenderer) => tree.root.findAll((node) => typeof node.props.monthlySpent === "number" && Array.isArray(node.props.budgets));
+const budgetSummaries = (tree: renderer.ReactTestRenderer) =>
+  tree.root.findAll(
+    (node) =>
+      typeof node.props.monthlySpent === "number" &&
+      Array.isArray(node.props.budgets),
+  );
 
 test("budget search only changes matching rows and labeled subtotals, including no matches", () => {
   const tree = mount(<BudgetContent {...props} />);
@@ -174,7 +178,7 @@ test("failed refresh keeps real cached figures and explicitly marks them stale",
     tree.unmount();
   });
 });
-test("Home keeps negative remaining income, zero activity bars, and no hard-coded comparisons", () => {
+test("Home omits empty detail controls when the report has no spending breakdown", () => {
   const tree = mount(
     <MonthlyOverview
       monthlyIncome={0}
@@ -187,40 +191,46 @@ test("Home keeps negative remaining income, zero activity bars, and no hard-code
       daily={[]}
     />,
   );
-  expect(texts(tree)).toContain("-600");
-  expect(texts(tree)).toContain("Over income");
-  act(() => {
-    tree.root
-      .findAllByType(TouchableOpacity)
-      .find((node) => node.props.accessibilityLabel === "Monthly details")!
-      .props.onPress();
-  });
-  const bars = tree.root
-    .findAllByType("View" as any)
-    .filter(
-      (n) =>
-        n.props.style?.width === 5 && n.props.style?.marginBottom === undefined,
-    );
-  expect(bars).toHaveLength(8);
-  expect(bars.every((n) => n.props.style.height === 0)).toBe(true);
-  act(() => {
-    tree.unmount();
-  });
-  const metrics = mount(
-    <FinancialMetrics
-      monthlyIncome={0}
-      totalSpent={-50}
-      currencyCode="USD"
-      report={report}
-    />,
-  );
-  expect(texts(metrics)).toContain("-50");
-  expect(texts(metrics)).not.toContain("+12%");
-  expect(texts(metrics)).toContain("No prior spending basis");
-  act(() => {
-    metrics.unmount();
-  });
+  expect(texts(tree)).toContain("Net spending this month");
+  expect(texts(tree)).not.toContain("Over recorded income");
+  expect(texts(tree)).not.toContain("Monthly details");
+  act(() => tree.unmount());
 });
+
+test.each([true, false])(
+  "uses full-month comparisons only when the period has ended (current: %s)",
+  (isCurrentMonth) => {
+    const tree = mount(
+      <MonthlyOverview
+        monthlyIncome={0}
+        totalSpent={600}
+        monthLabel="February"
+        currencyCode="USD"
+        isCurrentMonth={isCurrentMonth}
+        month={1}
+        year={2026}
+        report={{
+          ...report,
+          previousPeriod: {
+            ...report.previousPeriod,
+            netSpentChange: -25,
+            spendingChangePercentage: -4,
+          },
+        }}
+      />,
+    );
+    act(() => {
+      tree.root
+        .findAllByType(TouchableOpacity)
+        .find((node) => node.props.accessibilityLabel === "Monthly details")!
+        .props.onPress();
+    });
+    expect(
+      texts(tree).includes("less net spending than the previous month"),
+    ).toBe(!isCurrentMonth);
+    act(() => tree.unmount());
+  },
+);
 
 test("Profile recorded income uses the account currency and never invents zero while unavailable", () => {
   const props = {

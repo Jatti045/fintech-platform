@@ -1,7 +1,8 @@
 import React, { useState } from "react";
+import { Feather } from "@expo/vector-icons";
 import { Text, TouchableOpacity, View } from "react-native";
 import { useTheme } from "@/hooks/useRedux";
-import { BRAND } from "@/constants/ThemePalettes";
+import { BRAND, TYPE } from "@/constants/ThemePalettes";
 import { formatCurrency } from "@/utils/helper";
 import type { IRecurringPayment } from "@/types/recurring/types";
 import ActivityIcon from "./ActivityIcon";
@@ -13,6 +14,7 @@ export interface UpcomingBillsCardProps {
   currencyCode: string;
   onDismiss: (seriesKey: string) => void;
   onSeeAll?: () => void;
+  compact?: boolean;
   loading?: boolean;
   error?: boolean;
   onRetry?: () => void;
@@ -36,20 +38,97 @@ export default function UpcomingBillsCard({
   currencyCode,
   onDismiss,
   onSeeAll,
+  compact = false,
   loading,
   error,
   onRetry,
 }: UpcomingBillsCardProps) {
   const { THEME } = useTheme();
   const [showAll, setShowAll] = useState(false);
-  const visibleBills = showAll ? bills : bills.slice(0, 2);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const visibleBills = showAll ? bills : bills.slice(0, 2);
+  const next = bills[0];
+
+  if (compact && !showAll && next && !error) {
+    const date = shortDate(next.nextExpectedDate);
+    const estimate = formatCurrency(
+      next.expectedAmount,
+      next.currency || currencyCode,
+    );
+    return (
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: BRAND.spacing.xs,
+          marginBottom: BRAND.spacing.md,
+          padding: BRAND.spacing.sm,
+          borderRadius: BRAND.radius.input,
+          backgroundColor: THEME.surface,
+        }}
+      >
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`Next estimated bill, ${next.name}, ${date}, ${estimate}`}
+          onPress={() => {
+            setExpandedKey(next.seriesKey);
+            setShowAll(true);
+          }}
+          style={{
+            flex: 1,
+            minHeight: BRAND.touchTarget,
+            justifyContent: "center",
+            gap: BRAND.spacing.xs,
+          }}
+        >
+          <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>
+            Next estimated bill
+          </Text>
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              alignItems: "baseline",
+              justifyContent: "space-between",
+              gap: BRAND.spacing.xs,
+            }}
+          >
+            <Text
+              style={[TYPE.label, { color: THEME.textPrimary, flexShrink: 1 }]}
+            >
+              {next.name} · {date}
+            </Text>
+            <Text style={[TYPE.amount, { color: THEME.textPrimary }]}>
+              ~{estimate}
+            </Text>
+          </View>
+        </TouchableOpacity>
+        {bills.length > 1 && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="See all upcoming bills"
+            onPress={onSeeAll ?? (() => setShowAll(true))}
+            style={{
+              width: BRAND.touchTarget,
+              minHeight: BRAND.touchTarget,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Feather name="chevron-right" size={18} color={THEME.primary} />
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  }
+
   return (
     <DashboardSection
       title="Upcoming Bills"
       action="See all upcoming bills"
       onPress={
-        onSeeAll || (bills.length > 2 ? () => setShowAll(!showAll) : undefined)
+        onSeeAll ||
+        (bills.length > 2 && !showAll ? () => setShowAll(true) : undefined)
       }
     >
       <View>
@@ -138,7 +217,7 @@ export default function UpcomingBillsCard({
                   <Text
                     style={{ color: THEME.warning, fontSize: 11, marginTop: 4 }}
                   >
-                    LOW CERTAINTY
+                    Lower confidence
                   </Text>
                 )}
                 {bill.amountChange && (
@@ -228,22 +307,27 @@ export default function UpcomingBillsCard({
             </View>
           );
         })}
-        <Text
-          style={{
-            color: THEME.textSecondary,
-            fontSize: 11,
-            lineHeight: 16,
-            marginTop: 6,
-            marginBottom: 4,
-          }}
-        >
-          Estimates from recent activity, independent of the selected month.
-        </Text>
+        {bills.length > 0 && (
+          <Text
+            style={{
+              color: THEME.textSecondary,
+              fontSize: 11,
+              lineHeight: 16,
+              marginTop: 6,
+              marginBottom: 4,
+            }}
+          >
+            Dates and amounts are estimates based on recurring activity.
+          </Text>
+        )}
         {showAll && !onSeeAll && (
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Show fewer upcoming bills"
-            onPress={() => setShowAll(false)}
+            onPress={() => {
+              setExpandedKey(null);
+              setShowAll(false);
+            }}
             style={{ minHeight: 48, justifyContent: "center" }}
           >
             <Text style={{ color: THEME.primary, fontSize: 12 }}>

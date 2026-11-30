@@ -12,6 +12,7 @@ export interface RecentTransactionsProps {
   transactions: ITransaction[];
   currencyCode: string;
   onSeeAll?: () => void;
+  onOpenTransaction?: (transaction: ITransaction) => void;
   loading?: boolean;
   error?: boolean;
   onRetry?: () => void;
@@ -30,6 +31,7 @@ export default function RecentTransactions({
   transactions,
   currencyCode,
   onSeeAll,
+  onOpenTransaction,
   loading,
   error,
   onRetry,
@@ -51,7 +53,7 @@ export default function RecentTransactions({
     <DashboardSection
       title="Recent Transactions"
       action="See all transactions"
-      onPress={onSeeAll}
+      onPress={recent.length ? onSeeAll : undefined}
     >
       <View>
         {error && (
@@ -91,12 +93,16 @@ export default function RecentTransactions({
             : expense
               ? THEME.textPrimary
               : THEME.success;
+          const open =
+            tx.id && onOpenTransaction
+              ? () => onOpenTransaction(tx)
+              : undefined;
           return (
             <TouchableOpacity
               key={tx.id ?? i}
-              onPress={onSeeAll}
-              disabled={!onSeeAll}
-              accessibilityRole={onSeeAll ? "button" : undefined}
+              onPress={open}
+              disabled={!open}
+              accessibilityRole={open ? "button" : undefined}
               accessibilityLabel={`${tx.name || "Transaction"}, ${transfer ? "Transfer" : category}, ${sign}${formatCurrency(Math.abs(amount), currency)}, ${formatTxDate(tx.date)}`}
               style={{
                 paddingVertical: 8,

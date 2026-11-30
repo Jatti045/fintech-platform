@@ -1,195 +1,181 @@
-import React, { useMemo } from "react";
-import { View, Text } from "react-native";
+import React from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/hooks/useRedux";
 import { formatCurrency } from "@/utils/helper";
-import { BRAND } from "@/constants/ThemePalettes";
-import FinancialMetrics from "./FinancialMetrics";
+import { BRAND, TYPE } from "@/constants/ThemePalettes";
 import type { MonthlyOverviewProps } from "./MonthlyOverview";
 
-/** Existing income context, authoritative daily trend and period comparisons. */
+const HALF_CHART_HEIGHT = 44;
+
 export default function MonthlyDetails({
-  monthlyIncome,
-  totalSpent,
   currencyCode,
   daily = [],
   month,
   year,
+  isCurrentMonth,
   report,
 }: MonthlyOverviewProps) {
   const { THEME } = useTheme();
-  const income = Math.max(0, monthlyIncome || 0);
-  const net = report?.summary.netRemaining ?? income - totalSpent;
-  const spentPercent = Math.round(
-    report?.summary.spentPercentageOfIncome ??
-      (income > 0 ? totalSpent / income : 0) * 100,
-  );
-  // Render the authoritative daily series for the last eight reporting days.
-  const trendBars = useMemo(() => {
-    const now = new Date();
-    const targetMonth = month ?? now.getUTCMonth();
-    const targetYear = year ?? now.getUTCFullYear();
-    const daysInMonth = new Date(
-      Date.UTC(targetYear, targetMonth + 1, 0),
-    ).getUTCDate();
-    const todayDate = now.getUTCDate();
-
-    const endDay =
-      targetMonth === now.getUTCMonth() && targetYear === now.getUTCFullYear()
-        ? Math.min(todayDate, daysInMonth)
-        : daysInMonth;
-    const startDay = Math.max(1, endDay - 7);
-
-    const dailyTotals: number[] = [];
-    for (let d = startDay; d <= endDay; d++) {
-      const sum = daily.find((point) => point.day === d)?.netSpent ?? 0;
-      dailyTotals.push(sum);
-    }
-
-    while (dailyTotals.length < 8) {
-      dailyTotals.unshift(0);
-    }
-
-    const maxVal = Math.max(1, ...dailyTotals.map(Math.abs));
-    const highlightIdx = dailyTotals.length - 1;
-
-    return dailyTotals.map((val, idx) => {
-      const h =
-        val !== 0 ? Math.max(2, Math.round((Math.abs(val) / maxVal) * 44)) : 0;
-      return {
-        height: h,
-        value: val,
-        day: startDay + idx - (8 - (endDay - startDay + 1)),
-        isHighlight: idx === highlightIdx,
-      };
-    });
-  }, [daily, month, year]);
+  const now = new Date();
+  const targetMonth = month ?? now.getUTCMonth();
+  const targetYear = year ?? now.getUTCFullYear();
+  const lastDay = new Date(
+    Date.UTC(targetYear, targetMonth + 1, 0),
+  ).getUTCDate();
+  const endDay = isCurrentMonth ? Math.min(now.getUTCDate(), lastDay) : lastDay;
+  const startDay = 1;
+  const bars = Array.from({ length: endDay - startDay + 1 }, (_, index) => {
+    const day = startDay + index;
+    return {
+      day,
+      value: daily.find((point) => point.day === day)?.netSpent ?? 0,
+    };
+  });
+  const maximum = Math.max(1, ...bars.map(({ value }) => Math.abs(value)));
+  const dateLabel = (day: number) =>
+    new Date(Date.UTC(targetYear, targetMonth, day)).toLocaleDateString(
+      undefined,
+      {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      },
+    );
+  const categories = [...(report?.categories ?? [])]
+    .filter(({ netSpent }) => netSpent !== 0)
+    .sort((a, b) => Math.abs(b.netSpent) - Math.abs(a.netSpent))
+    .slice(0, 3);
+  const previous = report?.previousPeriod;
+  // The report carries a full prior month. Use it only for completed periods.
+  const change =
+    !isCurrentMonth && previous?.spendingChangePercentage != null
+      ? previous.netSpentChange
+      : null;
 
   return (
-    <View style={{ paddingHorizontal: 18, paddingBottom: 18, paddingTop: 12 }}>
-      <Text
-        style={{
-          color: THEME.textSecondary,
-          fontSize: 12,
-          marginBottom: 12,
-        }}
-      >
-        {report?.incomeBasis === "EXPECTED"
-          ? "Expected income basis"
-          : report?.incomeBasis === "UNCONFIGURED"
-            ? "Income not configured"
-            : "Recorded income basis"}
-      </Text>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityValue={{
-          min: 0,
-          max: 100,
-          now: Math.max(0, Math.min(100, spentPercent)),
-          text:
-            income > 0
-              ? `${spentPercent}% of income spent`
-              : "No income available for percentage",
-        }}
-        style={{
-          height: 7,
-          borderRadius: 4,
-          backgroundColor: THEME.border,
-          overflow: "hidden",
-        }}
-      >
-        <View
-          style={{
-            width: `${Math.max(0, Math.min(100, spentPercent))}%`,
-            height: 7,
-            backgroundColor: net < 0 ? THEME.danger : THEME.primary,
-            borderRadius: 4,
-          }}
-        />
-      </View>
-      <Text
-        style={{
-          color: THEME.textSecondary,
-          fontSize: 12,
-          lineHeight: 19,
-          marginTop: BRAND.spacing.sm,
-        }}
-      >
-        {income > 0
-          ? `${spentPercent}% of income spent`
-          : "No income available for percentage"}
-      </Text>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: BRAND.spacing.md,
-          flexWrap: "wrap",
-          marginTop: BRAND.spacing.lg,
-          borderTopWidth: 1,
-          borderTopColor: THEME.border,
-          paddingTop: BRAND.spacing.md,
-        }}
-      >
-        <View style={{ flexShrink: 1 }}>
-          <Text
-            style={{
-              color: THEME.textPrimary,
-              fontSize: 13,
-              fontWeight: "600",
-            }}
-          >
-            Spending trend
+    <View style={styles.content}>
+      {bars.some(({ value }) => value !== 0) && (
+        <View style={styles.group}>
+          <Text style={[TYPE.label, { color: THEME.textPrimary }]}>
+            Daily net spending
           </Text>
-          <Text
-            style={{
-              color: THEME.textSecondary,
-              fontSize: 12,
-              marginTop: BRAND.spacing.xs,
-            }}
-          >
-            Last 8 reporting days
+          <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>
+            Spending above the line · Credits below
           </Text>
-        </View>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "flex-end",
-            height: 58,
-            gap: 8,
-          }}
-        >
-          {trendBars.map((bar, i) => (
+          <View style={styles.chart}>
             <View
-              key={i}
-              accessible={bar.day > 0}
-              accessibilityLabel={`Day ${bar.day}: ${formatCurrency(bar.value, currencyCode)} net spending`}
-              style={{ height: 58, justifyContent: "flex-end" }}
-            >
-              <View
-                style={{
-                  width: 5,
-                  height: bar.height,
-                  borderRadius: 3,
-                  backgroundColor:
-                    bar.value < 0
-                      ? THEME.warning
-                      : bar.isHighlight
-                        ? THEME.success
-                        : THEME.primary,
-                  opacity: bar.isHighlight || bar.value < 0 ? 1 : 0.4,
-                }}
-              />
+              aria-hidden
+              style={[styles.baseline, { backgroundColor: THEME.border }]}
+            />
+            {bars.map(({ day, value }) => {
+              const height =
+                value === 0
+                  ? 0
+                  : Math.max(
+                      2,
+                      Math.round(
+                        (Math.abs(value) / maximum) * HALF_CHART_HEIGHT,
+                      ),
+                    );
+              const credit = value < 0;
+              return (
+                <View
+                  key={day}
+                  accessible
+                  accessibilityLabel={`${dateLabel(day)}, ${formatCurrency(Math.abs(value), currencyCode)} ${credit ? "net credits" : "net spending"}`}
+                  style={styles.chartColumn}
+                >
+                  <View
+                    aria-hidden
+                    testID={`daily-bar-${day}`}
+                    style={[
+                      styles.bar,
+                      {
+                        height,
+                        top: credit
+                          ? HALF_CHART_HEIGHT
+                          : HALF_CHART_HEIGHT - height,
+                        backgroundColor: credit ? THEME.success : THEME.primary,
+                      },
+                    ]}
+                  />
+                </View>
+              );
+            })}
+          </View>
+          <View style={styles.inline}>
+            <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>
+              {dateLabel(startDay)}
+            </Text>
+            {endDay !== startDay && (
+              <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>
+                {dateLabel(endDay)}
+              </Text>
+            )}
+          </View>
+        </View>
+      )}
+      {categories.length > 0 && (
+        <View style={styles.group}>
+          <Text style={[TYPE.label, { color: THEME.textPrimary }]}>
+            Category breakdown
+          </Text>
+          {categories.map(({ category, netSpent }) => (
+            <View key={category} style={styles.inline}>
+              <Text
+                style={[
+                  TYPE.body,
+                  { color: THEME.textSecondary, flexShrink: 1 },
+                ]}
+              >
+                {category}
+              </Text>
+              <Text
+                style={[
+                  TYPE.amount,
+                  { color: netSpent < 0 ? THEME.success : THEME.textPrimary },
+                ]}
+              >
+                {formatCurrency(Math.abs(netSpent), currencyCode)}
+                {netSpent < 0 ? " credit" : ""}
+              </Text>
             </View>
           ))}
         </View>
-      </View>
-      <FinancialMetrics
-        monthlyIncome={monthlyIncome}
-        totalSpent={totalSpent}
-        currencyCode={currencyCode}
-        report={report}
-      />
+      )}
+      {change != null && (
+        <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>
+          {change === 0
+            ? "Net spending matched the previous month"
+            : `${formatCurrency(Math.abs(change), currencyCode)} ${change > 0 ? "more" : "less"} net spending than the previous month`}
+        </Text>
+      )}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  content: {
+    paddingHorizontal: BRAND.spacing.xs,
+    paddingBottom: BRAND.spacing.md,
+    gap: BRAND.spacing.md,
+  },
+  group: { gap: BRAND.spacing.xs },
+  chart: { flexDirection: "row", height: HALF_CHART_HEIGHT * 2 },
+  baseline: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: HALF_CHART_HEIGHT,
+    height: 1,
+  },
+  chartColumn: { flex: 1, alignItems: "center" },
+  bar: { position: "absolute", width: "60%", maxWidth: 8, borderRadius: 3 },
+  inline: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: BRAND.spacing.sm,
+  },
+});

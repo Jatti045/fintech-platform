@@ -76,12 +76,9 @@ export const useHomeScreen = () => {
   // Predictions are day-scoped (`today` busts the cache at midnight) and
   // filtered client-side by persisted dismissals. Failures degrade silently —
   // Home's other content must never be blocked by an analytics nicety.
-  const todayKey = useMemo(
-    () =>
-      `${new Date().getFullYear()}-${new Date().getMonth() + 1}-${new Date().getDate()}`,
-    // Recomputed per render is fine; memo keeps the arg reference stable.
-    [],
-  );
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const recurringQuery = useGetRecurringPaymentsQuery({ today: todayKey });
 
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
@@ -108,6 +105,14 @@ export const useHomeScreen = () => {
     return all.filter((b) => !dismissedKeys.includes(b.seriesKey)).slice(0, 5);
   }, [recurringQuery.data, dismissedKeys]);
 
+  const due = new Date(upcomingBills[0]?.nextExpectedDate ?? "");
+  const dueDay = Date.UTC(
+    due.getUTCFullYear(),
+    due.getUTCMonth(),
+    due.getUTCDate(),
+  );
+  const nextBillSoon = dueDay >= today && dueDay <= today + 7 * 86_400_000;
+
   const { displayTransactions } = useTransactionDisplayAmounts(
     transactions,
     activeCurrency,
@@ -129,7 +134,6 @@ export const useHomeScreen = () => {
   );
 
   // ── Month metadata (trivial — computed directly, no memo) ─────────────
-  const now = new Date();
   const isCurrentMonth =
     calendar.month === now.getUTCMonth() &&
     calendar.year === now.getUTCFullYear();
@@ -165,10 +169,12 @@ export const useHomeScreen = () => {
     // the user's selected currency; never convert an aggregate client-side.
     expenseTotal: Number(financialSummary?.totalAmount || 0),
     monthLabel,
+    currentPeriod: { month: now.getUTCMonth(), year: now.getUTCFullYear() },
     isCurrentMonth,
     month: calendar.month,
     year: calendar.year,
     upcomingBills,
+    nextBillSoon,
     handleDismissBill,
     refreshing,
     onRefresh,

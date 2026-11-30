@@ -157,9 +157,19 @@ function makeStore() {
   });
 }
 
-async function setup(options?: { withBudgets?: boolean }) {
+async function setup(options?: {
+  withBudgets?: boolean;
+  historical?: boolean;
+}) {
   const store = makeStore();
-  store.dispatch(setMonthYear({ month: 1, year: 2026 }));
+  const now = new Date();
+  store.dispatch(
+    setMonthYear(
+      options?.historical
+        ? { month: 1, year: 2026 }
+        : { month: now.getUTCMonth(), year: now.getUTCFullYear() },
+    ),
+  );
 
   mockedTxFetch.mockResolvedValue({
     data: { transaction: [makeTx()] },
@@ -243,7 +253,7 @@ describe("Index", () => {
   it("keeps the dashboard usable when bills fail and retries them independently", async () => {
     mockedRecurringFetch.mockRejectedValue(new Error("offline"));
     await setup();
-    expect(renderedText("Income left")).toBe(true);
+    expect(renderedText("Left after spending")).toBe(true);
     expect(renderedText("Upcoming bills could not be refreshed.")).toBe(true);
     mockedRecurringFetch.mockResolvedValue({
       success: true,
@@ -265,7 +275,7 @@ describe("Index", () => {
     const { router } = require("expo-router");
     await setup();
     for (const [label, route] of [
-      ["View budgets", "/(tabs)/budget"],
+      ["Set budget limits", "/(tabs)/budget"],
       ["See all transactions", "/(tabs)/transaction"],
     ]) {
       renderer.act(() => {
@@ -281,9 +291,9 @@ describe("Index", () => {
   it("renders the homepage sections", async () => {
     await setup({ withBudgets: true });
 
-    expect(renderedText("Income left")).toBe(true);
+    expect(renderedText("Left after spending")).toBe(true);
     expect(renderedText("Recent Transactions")).toBe(true);
-    expect(renderedText("Monthly Budget")).toBe(true);
+    expect(renderedText("Monthly budget")).toBe(true);
     expect(renderedText("Upcoming Bills")).toBe(true);
     expect(renderedText("Quick actions")).toBe(false);
     expect(renderedText("Quick Actions")).toBe(false);
@@ -299,6 +309,28 @@ describe("Index", () => {
         (props) => props.accessibilityLabel === "New Budget",
       ),
     ).toBeUndefined();
+  });
+
+  it("opens the selected transaction in place and keeps the ledger link separate", async () => {
+    const { router } = require("expo-router");
+    router.push.mockClear();
+    const { tree } = await setup();
+    renderer.act(() => {
+      lastProps(touchableOpacityMock, (props) =>
+        String(props.accessibilityLabel).startsWith("Groceries run,"),
+      )!.onPress();
+    });
+    expect(renderedText("Transaction details")).toBe(true);
+    expect(renderedText("Expense")).toBe(true);
+    expect(router.push).not.toHaveBeenCalled();
+    renderer.act(() => tree.unmount());
+  });
+
+  it("keeps upcoming bills out of historical periods", async () => {
+    await setup({ historical: true });
+    expect(renderedText("Left after spending")).toBe(true);
+    expect(renderedText("Upcoming Bills")).toBe(false);
+    expect(renderedText("Next estimated bill")).toBe(false);
   });
 
   it("wires the shared month picker to the calendar", async () => {
@@ -317,7 +349,7 @@ describe("Index", () => {
   });
 
   it("reopens the shared picker synchronized with programmatic changes", async () => {
-    const { tree, store } = await setup();
+    const { tree, store } = await setup({ historical: true });
     const open = () =>
       tree.root
         .findAllByType(TouchableOpacity)

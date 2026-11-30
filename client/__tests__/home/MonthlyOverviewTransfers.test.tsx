@@ -45,14 +45,8 @@ function bars(transactions: ITransaction[]) {
   });
   const heights = tree.root
     .findAllByType("View" as any)
-    .map((node) => node.props.style)
-    .filter(
-      (style) =>
-        style?.width === 5 &&
-        (style.backgroundColor === "bar" ||
-          style.backgroundColor === "success"),
-    )
-    .map((style) => style.height);
+    .filter((node) => node.props.testID?.startsWith("daily-bar-"))
+    .map((node) => node.props.style[1]);
   act(() => {
     tree.unmount();
   });
@@ -80,7 +74,7 @@ test("spending trend is unchanged by transfer legs and normal income", () => {
     },
     { date: "2025-03-28T12:00:00Z", amount: 1000, type: "INCOME" },
   ] as ITransaction[];
-  expect(bars(purchases)).toHaveLength(8);
+  expect(bars(purchases)).toHaveLength(31);
   expect(bars(ledger)).toEqual(bars(purchases));
   expect(ledger).toHaveLength(5);
 });
@@ -95,7 +89,7 @@ test("midnight UTC expense stays on its reporting day in Toronto", () => {
   expect(bars(atMidnight)).toEqual(bars(atNoon));
 });
 
-test("the current-day bar stays highlighted when an early month is left-padded", () => {
+test("a new month plots only elapsed days", () => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date("2025-03-01T12:00:00Z"));
   let tree!: renderer.ReactTestRenderer;
@@ -120,17 +114,11 @@ test("the current-day bar stays highlighted when an early month is left-padded",
         .find((n) => n.props.accessibilityLabel === "Monthly details")!
         .props.onPress();
     });
-    const styles = tree.root
+    const plotted = tree.root
       .findAllByType("View" as any)
-      .map((node) => node.props.style)
-      .filter(
-        (style) =>
-          style?.width === 5 &&
-          ["bar", "success"].includes(style.backgroundColor),
-      );
-    expect(styles).toHaveLength(8);
-    expect(styles[7].backgroundColor).toBe("success");
-    expect(styles[7].height).toBe(44);
+      .filter((node) => node.props.testID?.startsWith("daily-bar-"));
+    expect(plotted).toHaveLength(1);
+    expect(plotted[0].props.style[1]).toMatchObject({ height: 44, top: 0 });
   } finally {
     act(() => {
       tree?.unmount();
@@ -150,4 +138,13 @@ test("refund credits reduce the spending trend instead of increasing income", ()
     { date: "2025-03-26T12:00:00Z", amount: 30, type: "EXPENSE" },
   ] as ITransaction[];
   expect(bars(ledger)).toEqual(bars(netPurchases));
+});
+
+test("net credit days extend below the spending baseline", () => {
+  const result = bars([
+    { date: "2025-03-25T12:00:00Z", amount: 100, type: "EXPENSE" },
+    { date: "2025-03-26T12:00:00Z", amount: -50, type: "EXPENSE" },
+  ] as ITransaction[]);
+  expect(result[24]).toMatchObject({ height: 44, top: 0 });
+  expect(result[25]).toMatchObject({ height: 22, top: 44 });
 });

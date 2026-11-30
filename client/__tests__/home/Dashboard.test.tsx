@@ -4,7 +4,6 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import { Text, TouchableOpacity } from "react-native";
 import themeReducer, { setTheme } from "@/store/slices/themeSlice";
-import { THEME_PALETTES } from "@/constants/ThemePalettes";
 import { homeReport } from "../../test-fixtures/homeReport";
 import BudgetOverview from "@/components/home/BudgetOverview";
 import MonthlyOverview from "@/components/home/MonthlyOverview";
@@ -43,58 +42,81 @@ function button(tree: renderer.ReactTestRenderer, label: string) {
     .find((n) => n.props.accessibilityLabel === label)!;
 }
 it.each(["Light", "Dark"])(
-  "uses authoritative amounts and themed budget progress in %s",
+  "surfaces exceptions first and keeps unbudgeted spending out of set limits in %s",
   (theme) => {
     const open = jest.fn();
+    const [groceries, dining, transportation] = homeReport.budgets;
     const tree = mount(
-      <BudgetOverview report={homeReport} onOpenBudgets={open} />,
+      <BudgetOverview
+        report={{
+          ...homeReport,
+          summary: { ...homeReport.summary, netSpent: 629.75 },
+          budgets: [
+            groceries,
+            transportation,
+            {
+              ...groceries,
+              id: "shopping",
+              category: "Shopping",
+              limit: 0,
+              spent: 12,
+            },
+            dining,
+          ],
+        }}
+        onOpenBudgets={open}
+      />,
       theme,
     );
     expect(texts(tree)).toContain(
-      `${formatCurrency(617.75, "CAD")} of ${formatCurrency(850, "CAD")} spent`,
+      `${formatCurrency(232.25, "CAD")} left across set limits`,
     );
-    expect(
-      button(tree, "Budget category details").props.accessibilityState.expanded,
-    ).toBe(false);
-    act(() => button(tree, "Budget category details").props.onPress());
-    expect(
-      button(tree, "Budget category details").props.accessibilityState.expanded,
-    ).toBe(true);
-    expect(texts(tree)).toContain(formatCurrency(-20, "CAD"));
-    expect(texts(tree)).toContain("Over budget");
-    const over = tree.root
+    expect(texts(tree)).toContain(`Dining · ${formatCurrency(20, "CAD")} over`);
+    expect(texts(tree)).toContain(
+      `${formatCurrency(12, "CAD")} net spending outside set limits`,
+    );
+    const progress = tree.root
       .findAllByType("View" as any)
-      .find(
-        (n) =>
-          n.props.accessibilityRole === "progressbar" &&
-          n.props.accessibilityValue.text === "110% used",
-      )!;
-    expect(over.props.accessibilityValue.now).toBe(100);
-    expect(
-      over
-        .findAllByType("View" as any)
-        .some(
-          (n) =>
-            n.props.style?.backgroundColor ===
-            THEME_PALETTES[theme === "Light" ? "LIGHT" : "DARK"].danger,
-        ),
-    ).toBe(true);
-    act(() => {
-      button(tree, "Budget category details").props.onPress();
-    });
-    expect(
-      button(tree, "Budget category details").props.accessibilityState.expanded,
-    ).toBe(false);
-    expect(texts(tree)).not.toContain("Over budget");
-    act(() => {
-      button(tree, "View budgets").props.onPress();
-    });
-    expect(open).toHaveBeenCalled();
-    act(() => {
-      tree.unmount();
-    });
+      .find((node) => node.props.accessibilityRole === "progressbar");
+    expect(progress?.props.accessibilityValue.now).toBe(73);
+    const disclosure = () => button(tree, "Budget category details");
+    expect(disclosure().props.accessibilityState.expanded).toBe(false);
+    act(() => disclosure().props.onPress());
+    expect(disclosure().props.accessibilityState.expanded).toBe(true);
+    const details = texts(tree);
+    expect(details).toContain(`${formatCurrency(20, "CAD")} over budget`);
+    expect(details.indexOf("Dining |")).toBeLessThan(
+      details.indexOf("Groceries"),
+    );
+    expect(details).not.toContain("Shopping");
+    act(() => button(tree, "View budgets").props.onPress());
+    expect(open).toHaveBeenCalledTimes(1);
+    act(() => disclosure().props.onPress());
+    expect(disclosure().props.accessibilityState.expanded).toBe(false);
+    expect(texts(tree)).not.toContain("over budget");
+    act(() => tree.unmount());
   },
 );
+
+it("offers one setup action when budgets have no set limit", () => {
+  const open = jest.fn();
+  const tree = mount(
+    <BudgetOverview
+      report={{ ...homeReport, budgets: [] }}
+      onOpenBudgets={open}
+    />,
+  );
+  expect(button(tree, "Budget category details")).toBeUndefined();
+  expect(
+    tree.root
+      .findAllByType("View" as any)
+      .some((node) => node.props.accessibilityRole === "progressbar"),
+  ).toBe(false);
+  act(() => button(tree, "Set budget limits").props.onPress());
+  expect(open).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});
+
 it("shows report net remaining verbatim rather than recomputing an account balance", () => {
   const tree = mount(
     <MonthlyOverview
@@ -254,7 +276,7 @@ it("keeps all upcoming bills reachable from the compact preview", () => {
   act(() => tree.unmount());
 });
 
-it("selects each cash flow ribbon and expands the monthly detail independently", () => {
+it("leads with what is left and keeps the cash-flow selection independent of details", () => {
   const tree = mount(
     <MonthlyOverview
       monthlyIncome={4200}
@@ -262,38 +284,47 @@ it("selects each cash flow ribbon and expands the monthly detail independently",
       monthLabel="November 2026"
       currencyCode="CAD"
       isCurrentMonth
+      daily={[{ day: 1, netSpent: 1892.48 }]}
     />,
   );
-  const spent = `Spent, ${formatCurrency(1892.48, "CAD")}`;
-  const remaining = `Income left, ${formatCurrency(2307.52, "CAD")}`;
-  expect(button(tree, remaining).props.accessibilityState.selected).toBe(true);
-  expect(texts(tree)).toContain("55% of monthly income left");
+  const spent = `Net spending, ${formatCurrency(1892.48, "CAD")}`;
+  const left = `Recorded income, ${formatCurrency(4200, "CAD")}`;
+  expect(texts(tree)).toContain(
+    `Left after spending | CAD | ${formatCurrency(2307.52, "CAD")}`,
+  );
+  expect(button(tree, left).props.accessibilityState.selected).toBe(true);
   act(() => button(tree, spent).props.onPress());
   expect(button(tree, spent).props.accessibilityState.selected).toBe(true);
-  expect(button(tree, remaining).props.accessibilityState.selected).toBe(false);
-  expect(texts(tree)).toContain("45% of monthly income spent");
+  expect(button(tree, left).props.accessibilityState.selected).toBe(false);
+  expect(texts(tree)).toContain("45% of recorded income spent");
   act(() => button(tree, "Monthly details").props.onPress());
-  expect(texts(tree)).toContain("Spending trend");
+  expect(texts(tree)).toContain("Daily net spending");
   expect(button(tree, spent).props.accessibilityState.selected).toBe(true);
   act(() => tree.unmount());
 });
 
 it.each([
-  [500, 600, "Over income", "Spending exceeds income by"],
-  [500, -50, "Net credits", "Expense credits exceed spending"],
-  [0, 0, "Income left", "No income recorded or planned"],
-])("reports atypical cash flow totals (%s income, %s spent)", (income, spent, label, message) => {
-  const tree = mount(
-    <MonthlyOverview
-      monthlyIncome={income}
-      totalSpent={spent}
-      monthLabel="November 2026"
-      currencyCode="CAD"
-      isCurrentMonth
-    />,
-    "Dark",
-  );
-  expect(texts(tree)).toContain(label);
-  expect(texts(tree)).toContain(message);
-  act(() => tree.unmount());
-});
+  [500, 600, "Over recorded income", 100],
+  [500, -50, "Left after spending", 550],
+  [0, -25, "Net credits this month", 25],
+  [0, 600, "Net spending this month", 600],
+])(
+  "labels atypical cash flow totals (%s income, %s spent)",
+  (income, spent, label, total) => {
+    const tree = mount(
+      <MonthlyOverview
+        monthlyIncome={income}
+        totalSpent={spent}
+        monthLabel="November 2026"
+        currencyCode="CAD"
+        isCurrentMonth
+      />,
+      "Dark",
+    );
+    expect(texts(tree)).toContain(
+      `${label} | CAD | ${formatCurrency(total, "CAD")}`,
+    );
+    if (!income) expect(texts(tree)).toContain("No income recorded or planned");
+    act(() => tree.unmount());
+  },
+);

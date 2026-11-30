@@ -1,9 +1,14 @@
-import FundleafLoader from "@/components/brand/FundleafLoader";
-import React from "react";
+import React, { useCallback, useState } from "react";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { RefreshControl, ScrollView, View } from "react-native";
-import { BRAND } from "@/constants/ThemePalettes";
+import {
+  RefreshControl,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { BRAND, TYPE } from "@/constants/ThemePalettes";
 import { useHomeScreen } from "@/hooks/home/useHomeScreen";
 import { useTheme } from "@/hooks/useRedux";
 import UpcomingBillsCard from "@/components/home/UpcomingBillsCard";
@@ -11,14 +16,48 @@ import HomeHeader from "@/components/home/HomeHeader";
 import MonthlyOverview from "@/components/home/MonthlyOverview";
 import RecentTransactions from "@/components/home/RecentTransactions";
 import BudgetOverview from "@/components/home/BudgetOverview";
-import DashboardState from "@/components/home/DashboardState";
+import HomeReportStatus from "@/components/home/HomeReportStatus";
+import HomeTransactionDetails from "@/components/home/HomeTransactionDetails";
+import TransactionModal from "@/components/transaction/TxModal";
+import type { ITransaction } from "@/types/transaction/types";
 
-/** Home uses server-owned reporting values; interactions stay in the existing hooks and routes. */
+/** Home uses server-owned reporting values and keeps bills scoped to the current period. */
 export default function Index() {
   const home = useHomeScreen();
   const { THEME } = useTheme();
-  const { reporting } = home;
-  const report = reporting.report;
+  const [form, setForm] = useState<{
+    open: boolean;
+    transaction?: ITransaction;
+  }>();
+  const setFormOpen = useCallback((open: boolean) => {
+    setForm((previous) => previous && { ...previous, open });
+  }, []);
+  const report = home.reporting.report;
+  const empty =
+    report?.transactionCount === 0 &&
+    report.summary.monthlyIncome === 0 &&
+    report.budgets.length === 0 &&
+    !home.transactions.length &&
+    !home.transactionsLoading &&
+    !home.transactionsError;
+  const showBills =
+    home.isCurrentMonth &&
+    (!empty ||
+      home.upcomingBills.length > 0 ||
+      home.billsLoading ||
+      home.billsError);
+  const bills = showBills && (
+    <UpcomingBillsCard
+      bills={home.upcomingBills}
+      currencyCode={home.activeCurrency}
+      onDismiss={home.handleDismissBill}
+      loading={home.billsLoading}
+      error={home.billsError}
+      onRetry={home.retryBills}
+      compact={home.nextBillSoon}
+    />
+  );
+
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -48,35 +87,53 @@ export default function Index() {
             alignSelf: "center",
           }}
         >
-          {home.refreshing && (
-            <FundleafLoader
-              color={THEME.primary}
-              accessibilityLabel="Refreshing"
-            />
-          )}
           <HomeHeader
             onSettingsPress={() => router.push("/(tabs)/profile")}
             month={home.month}
             year={home.year}
             onMonthChange={home.handleMonthChange}
           />
-          {(reporting.isLoading || reporting.error || reporting.stale) && (
-            <DashboardState
-              compact={Boolean(report)}
-              loading={reporting.isLoading || reporting.stale}
-              error={Boolean(reporting.error)}
-              message={
-                reporting.error
-                  ? "Monthly report could not be refreshed."
-                  : report
-                    ? "Updating your monthly report…"
-                    : "Loading your monthly report…"
-              }
-              onRetry={reporting.refetch}
-            />
+          <HomeReportStatus
+            reporting={home.reporting}
+            refreshing={home.refreshing}
+          />
+          {empty && (
+            <View
+              style={{
+                backgroundColor: THEME.surface,
+                padding: BRAND.spacing.md,
+                borderRadius: BRAND.radius.card,
+                marginBottom: BRAND.spacing.md,
+              }}
+            >
+              <Text
+                accessibilityRole="header"
+                style={[TYPE.section, { color: THEME.textPrimary }]}
+              >
+                No activity in {home.monthLabel}
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  if (home.isCurrentMonth) setForm({ open: true });
+                  else home.handleMonthChange(home.currentPeriod);
+                }}
+                style={{
+                  minHeight: BRAND.touchTarget,
+                  justifyContent: "center",
+                  alignSelf: "flex-start",
+                }}
+              >
+                <Text style={[TYPE.label, { color: THEME.primary }]}>
+                  {home.isCurrentMonth
+                    ? "Add transaction"
+                    : "Go to current month"}
+                </Text>
+              </TouchableOpacity>
+            </View>
           )}
-          {report && (
-            <>
+          {report && !empty && (
+            <React.Fragment key={`${home.year}-${home.month}`}>
               <MonthlyOverview
                 monthlyIncome={home.monthlyIncome}
                 totalSpent={home.expenseTotal}
@@ -92,28 +149,39 @@ export default function Index() {
                 report={report}
                 onOpenBudgets={() => router.push("/(tabs)/budget")}
               />
-            </>
+            </React.Fragment>
           )}
-          <RecentTransactions
-            transactions={
-              home.transactionsLoading ? [] : home.displayTransactions
-            }
-            currencyCode={home.activeCurrency}
-            loading={home.transactionsLoading}
-            error={home.transactionsError}
-            onRetry={home.retryTransactions}
-            onSeeAll={() => router.push("/(tabs)/transaction")}
-          />
-          <UpcomingBillsCard
-            bills={home.upcomingBills}
-            currencyCode={home.activeCurrency}
-            onDismiss={home.handleDismissBill}
-            loading={home.billsLoading}
-            error={home.billsError}
-            onRetry={home.retryBills}
-          />
+          {home.nextBillSoon && bills}
+          {!empty && (
+            <RecentTransactions
+              transactions={
+                home.transactionsLoading ? [] : home.displayTransactions
+              }
+              currencyCode={home.activeCurrency}
+              loading={home.transactionsLoading}
+              error={home.transactionsError}
+              onRetry={home.retryTransactions}
+              onSeeAll={() => router.push("/(tabs)/transaction")}
+              onOpenTransaction={(transaction) =>
+                setForm({ open: true, transaction })
+              }
+            />
+          )}
+          {!home.nextBillSoon && bills}
         </View>
       </ScrollView>
+      {form?.transaction ? (
+        <HomeTransactionDetails
+          transaction={form.transaction}
+          currencyCode={home.activeCurrency}
+          visible={form.open}
+          onDismiss={() => setFormOpen(false)}
+        />
+      ) : (
+        form && (
+          <TransactionModal openSheet={form.open} setOpenSheet={setFormOpen} />
+        )
+      )}
     </SafeAreaView>
   );
 }

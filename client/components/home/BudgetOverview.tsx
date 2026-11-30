@@ -1,14 +1,13 @@
-import DisclosureChevron from "@/components/global/DisclosureChevron";
 import React, { useState } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View, StyleSheet } from "react-native";
+import DisclosureChevron from "@/components/global/DisclosureChevron";
+import ProgressTrack from "@/components/global/ProgressTrack";
 import { useTheme } from "@/hooks/useRedux";
 import { BRAND, TYPE } from "@/constants/ThemePalettes";
 import { formatCurrency } from "@/utils/helper";
 import type { IFinancialReport } from "@/types/financialSummary/types";
-import ProgressTrack from "@/components/global/ProgressTrack";
 import BudgetCategoryDetails from "./BudgetCategoryDetails";
 
-/** Displays authoritative category limits, spending and remaining amounts without recomputing totals. */
 export default function BudgetOverview({
   report,
   onOpenBudgets,
@@ -18,145 +17,135 @@ export default function BudgetOverview({
 }) {
   const { THEME } = useTheme();
   const [expanded, setExpanded] = useState(false);
-  // Sum server-normalized category amounts; do not substitute all spending
-  // (which can include categories without a budget) for budget utilization.
-  const totals = report.budgets.reduce(
+  const limited = report.budgets.filter(
+    ({ limit }) => Math.round(limit * 100) > 0,
+  );
+  const ordered = limited.sort((a, b) => {
+    if (a.remaining < 0 || b.remaining < 0) return a.remaining - b.remaining;
+    return (b.utilizationPercentage ?? 0) - (a.utilizationPercentage ?? 0);
+  });
+  const totals = limited.reduce(
     (sum, budget) => ({
-      spent: sum.spent + budget.spent,
-      limit: sum.limit + budget.limit,
+      spent: sum.spent + Math.round(budget.spent * 100),
+      limit: sum.limit + Math.round(budget.limit * 100),
     }),
     { spent: 0, limit: 0 },
   );
-  const percent =
-    totals.limit > 0 ? Math.round((totals.spent / totals.limit) * 100) : null;
-  const color = totals.spent > totals.limit ? THEME.danger : THEME.primary;
+  const remaining = (totals.limit - totals.spent) / 100;
+  const outside =
+    (Math.round(report.summary.netSpent * 100) - totals.spent) / 100;
+  const over = limited.filter(({ remaining }) => remaining < 0);
+  const format = (amount: number) => formatCurrency(amount, report.currency);
+  const limitColor = remaining < 0 ? THEME.danger : THEME.primary;
+
   return (
-    <View
-      style={{
-        marginBottom: BRAND.spacing.lg,
-        gap: BRAND.spacing.sm,
-        padding: BRAND.spacing.md,
-        borderRadius: BRAND.radius.card,
-        backgroundColor: THEME.surface,
-      }}
-    >
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: BRAND.spacing.sm,
-        }}
-      >
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="View budgets"
-          onPress={onOpenBudgets}
-          style={{
-            flex: 1,
-            minHeight: 48,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <View style={{ flex: 1 }}>
-            <Text
-              accessibilityRole="header"
-              style={[TYPE.section, { color: THEME.textPrimary }]}
-            >
-              Monthly Budget
-            </Text>
-            <Text
-              style={{
-                color: THEME.textSecondary,
-                fontSize: 12,
-                lineHeight: 18,
-                marginTop: 3,
-              }}
-            >
-              {report.budgets.length
-                ? `${formatCurrency(totals.spent, report.currency)} of ${formatCurrency(totals.limit, report.currency)} spent`
-                : "No limits set for this month"}
-            </Text>
-          </View>
-          {percent != null && (
-            <Text style={{ color, fontSize: 20, fontWeight: "700" }}>
-              {percent}%
+    <View style={[styles.card, { backgroundColor: THEME.surface }]}>
+      <View style={styles.header}>
+        <View style={styles.summary}>
+          <Text
+            accessibilityRole="header"
+            style={[TYPE.section, { color: THEME.textPrimary }]}
+          >
+            Monthly budget
+          </Text>
+          {limited.length > 0 && (
+            <Text style={[TYPE.label, { color: limitColor }]}>
+              {format(Math.abs(remaining))}{" "}
+              {remaining < 0 ? "over" : "left across"} set limits
             </Text>
           )}
-        </TouchableOpacity>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Budget category details"
-          accessibilityHint={
-            expanded
-              ? "Hides the category breakdown"
-              : "Shows the category breakdown"
-          }
-          accessibilityState={{ expanded }}
-          aria-expanded={expanded}
-          onPress={() => setExpanded((visible) => !visible)}
-          style={{
-            width: 48,
-            borderRadius: 16,
-            backgroundColor: THEME.subtleSurface,
-            minHeight: 48,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <DisclosureChevron expanded={expanded} color={THEME.primary} />
-        </TouchableOpacity>
-      </View>
-      {report.budgets.length > 0 && (
-        <ProgressTrack
-          percent={percent ?? 0}
-          description={
-            percent == null
-              ? "No limit set"
-              : `${percent}% of monthly budget spent`
-          }
-          color={color}
-        />
-      )}
-      {report.budgets.length === 0 ? (
-        <>
-          <Text
-            style={{
-              color: THEME.textSecondary,
-              fontSize: 14,
-              lineHeight: 21,
-              marginTop: BRAND.spacing.sm,
-            }}
-          >
-            No budgets for this period. Open Budgets to use Smart Month Setup or
-            set your own limits.
-          </Text>
+        </View>
+        {limited.length > 0 && (
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Set up your month"
-            onPress={onOpenBudgets}
-            style={{
-              minHeight: BRAND.touchTarget,
-              justifyContent: "center",
-              alignSelf: "flex-start",
-            }}
+            accessibilityLabel="Budget category details"
+            accessibilityState={{ expanded }}
+            aria-expanded={expanded}
+            onPress={() => setExpanded((visible) => !visible)}
+            style={[styles.control, { backgroundColor: THEME.subtleSurface }]}
           >
-            <Text style={{ color: THEME.primary, fontWeight: "700" }}>
-              Set up your month
-            </Text>
+            <DisclosureChevron expanded={expanded} color={THEME.primary} />
           </TouchableOpacity>
-        </>
+        )}
+      </View>
+      {limited.length > 0 && (
+        <ProgressTrack
+          percent={Math.round((totals.spent / totals.limit) * 100)}
+          description={`${format(totals.spent / 100)} net spending of ${format(totals.limit / 100)} across set limits`}
+          color={limitColor}
+        />
+      )}
+      {over.length === 1 && (
+        <Text style={[TYPE.caption, { color: THEME.danger }]}>
+          {over[0].category} · {format(-over[0].remaining)} over
+        </Text>
+      )}
+      {over.length > 1 && (
+        <Text style={[TYPE.caption, { color: THEME.danger }]}>
+          {over.length} categories over budget · {over[0].category}{" "}
+          {format(-over[0].remaining)} over
+        </Text>
+      )}
+      {outside !== 0 && (
+        <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>
+          {format(Math.abs(outside))}{" "}
+          {outside < 0 ? "net credits" : "net spending"} outside set limits
+        </Text>
+      )}
+      {limited.length === 0 ? (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Set budget limits"
+          onPress={onOpenBudgets}
+          style={styles.link}
+        >
+          <Text style={[TYPE.label, { color: THEME.primary }]}>
+            Set budget limits
+          </Text>
+        </TouchableOpacity>
       ) : (
         expanded && (
-          <View style={{ marginTop: BRAND.spacing.md }}>
+          <>
             <BudgetCategoryDetails
-              report={report}
-              onOpenBudgets={onOpenBudgets}
+              budgets={ordered}
+              currency={report.currency}
             />
-          </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="View budgets"
+              onPress={onOpenBudgets}
+              style={styles.link}
+            >
+              <Text style={[TYPE.label, { color: THEME.primary }]}>
+                View budgets
+              </Text>
+            </TouchableOpacity>
+          </>
         )
       )}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  card: {
+    marginBottom: BRAND.spacing.md,
+    gap: BRAND.spacing.sm,
+    padding: BRAND.spacing.md,
+    borderRadius: BRAND.radius.card,
+  },
+  header: { flexDirection: "row", alignItems: "center", gap: BRAND.spacing.sm },
+  summary: { flex: 1, gap: BRAND.spacing.xs },
+  control: {
+    width: BRAND.touchTarget,
+    minHeight: BRAND.touchTarget,
+    borderRadius: BRAND.radius.button,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  link: {
+    alignSelf: "flex-start",
+    minHeight: BRAND.touchTarget,
+    justifyContent: "center",
+  },
+});

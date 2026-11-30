@@ -98,16 +98,16 @@ describe("UpcomingBillsCard", () => {
     expect(renderedText("Usually around the 27th")).toBe(true);
   });
 
-  it("marks medium-confidence bills as low certainty", () => {
+  it("marks medium-confidence bills as lower confidence", () => {
     renderCard([makeBill({ confidence: "MEDIUM" })]);
 
-    expect(renderedText("LOW CERTAINTY")).toBe(true);
+    expect(renderedText("Lower confidence")).toBe(true);
   });
 
-  it("does not mark high-confidence bills as low certainty", () => {
+  it("does not mark high-confidence bills as lower confidence", () => {
     renderCard([makeBill()]);
 
-    expect(renderedText("LOW CERTAINTY")).toBe(false);
+    expect(renderedText("Lower confidence")).toBe(false);
   });
 
   it("surfaces an amount change instead of silently absorbing it", () => {
