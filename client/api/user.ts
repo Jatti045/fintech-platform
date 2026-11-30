@@ -1,3 +1,4 @@
+import { revokeBuddyForSessionEnd } from "@/features/buddy/credentials";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import apiClient, { type SessionRequestConfig } from "../config/apiClient";
 import BaseAPI from "./base";
@@ -53,17 +54,25 @@ class UserAPI extends BaseAPI {
     });
   }
 
-  async logout(): Promise<void> {
-    await invalidateSession();
+  private async finishSession(identity: SessionIdentity | null) {
+    const revoked = !identity?.userId
+      || await revokeBuddyForSessionEnd(identity.userId, identity.generation);
+    await invalidateSession(identity ?? undefined);
+    return { buddyRevocationUnconfirmed: !revoked };
   }
 
-  async deleteAccount(userId: string): Promise<IApiResponse<IUser>> {
+  async logout() {
+    return this.finishSession(await getSessionIdentity().catch(() => null));
+  }
+
+  async deleteAccount(userId: string): Promise<IApiResponse<IUser> & { buddyRevocationUnconfirmed?: boolean }> {
     const identity = await getSessionIdentity();
-    const response = await this.makeRequest<IUser>(`/users/${userId}`, {
-      method: "DELETE",
-    });
-    await invalidateSession(identity);
-    return response;
+    const config: SessionRequestConfig = {
+      method: "DELETE", expectedSessionGeneration: identity?.generation,
+    };
+    const response = await this.makeRequest<IUser>(`/users/${userId}`, config);
+    if (!response.success || !identity || (identity.userId && identity.userId !== userId)) return response;
+    return { ...response, ...await this.finishSession(identity) };
   }
 
   async uploadProfilePictureById(

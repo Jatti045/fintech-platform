@@ -7,8 +7,9 @@ pnpm-debug.log*
 
 ## Expo / React Native
 .expo/
-android/
-ios/
+# Generated native app projects. Local Expo module sources are tracked.
+/android/
+/ios/
 web-build/
 dist/
 build/
@@ -18,7 +19,7 @@ expo-env.d.ts
 *.keystore
 *.jks
 *.keystore.properties
-/.gradle/
+.gradle/
 
 ## iOS
 Pods/

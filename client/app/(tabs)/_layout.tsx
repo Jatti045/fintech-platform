@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { useNotificationOnboarding } from "@/hooks/useNotificationOnboarding";
 import NotificationOnboardingModal from "@/components/onboarding/NotificationOnboardingModal";
 import PlaidStatusBanner from "@/components/plaid/PlaidStatusBanner";
+import { isBuddyTabEnabled } from "@/features/buddy/config";
 
 export default function TabsLayout() {
   const { THEME } = useTheme();
@@ -21,6 +22,9 @@ export default function TabsLayout() {
         <Tabs.Screen name="index" options={{ title: "Home", tabBarAccessibilityLabel: "Home" }} />
         <Tabs.Screen name="transaction" options={{ title: "Transactions", tabBarAccessibilityLabel: "Transactions" }} />
         <Tabs.Screen name="budget" options={{ title: "Budgets", tabBarAccessibilityLabel: "Budgets" }} />
+        <Tabs.Protected guard={isBuddyTabEnabled}>
+          <Tabs.Screen name="buddy" options={{ title: "Finance Buddy", tabBarAccessibilityLabel: "Finance Buddy" }} />
+        </Tabs.Protected>
         <Tabs.Screen name="profile" options={{ title: "Profile", tabBarAccessibilityLabel: "Profile" }} />
 
         {/* One-time, optional notification prompt after account creation. */}

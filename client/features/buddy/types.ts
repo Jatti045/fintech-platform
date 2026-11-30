@@ -1,0 +1,38 @@
+export type BuddyMessage = { role: "user" | "assistant"; content: string; truncated?: boolean };
+export type BuddyStatus = "disconnected" | "plan_required" | "ineligible" | "reconnect" | "connected";
+export type BuddyAccount = { id: string; email?: string; status: BuddyStatus };
+export type BuddyConnection = {
+  status: BuddyStatus;
+  accountId?: string;
+  email?: string;
+  accounts: BuddyAccount[];
+};
+export type BuddyModel = { id: string; label: string };
+export type BuddyReply = { text: string; truncated: boolean };
+export type BuddyRequest = {
+  model: string;
+  messages: BuddyMessage[];
+  context: string;
+  signal: AbortSignal;
+  onPreview?: (text: string) => void;
+};
+
+export interface BuddyProvider {
+  connection(): Promise<BuddyConnection>;
+  connect(signal: AbortSignal, addAccount?: boolean): Promise<BuddyConnection>;
+  selectAccount(accountId: string): Promise<BuddyConnection>;
+  disconnect(): Promise<{ revoked: boolean }>;
+  models(signal: AbortSignal): Promise<BuddyModel[]>;
+  reply(request: BuddyRequest): Promise<BuddyReply>;
+}
+
+export const MAX_QUESTION_LENGTH = 1_000;
+export const MAX_REPLY_LENGTH = 6_000;
+export const MAX_MESSAGES = 7;
+
+export class BuddyError extends Error {
+  constructor(readonly code: "cancelled" | "connect" | "authorization" | "plan" | "policy" | "limit"
+    | "busy" | "temporary" | "response" | "disabled" | "model") {
+    super(code);
+  }
+}

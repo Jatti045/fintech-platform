@@ -37,6 +37,7 @@ const tabs: Record<string, Tab> = {
   index: { name: "Home", label: "Home", icon: "home" },
   transaction: { name: "Transactions", label: "Activity", icon: "list" },
   budget: { name: "Budgets", label: "Budgets", icon: "pie-chart" },
+  buddy: { name: "Finance Buddy", label: "Buddy", icon: "message-circle" },
   profile: { name: "Profile", label: "Profile", icon: "user" },
 };
 

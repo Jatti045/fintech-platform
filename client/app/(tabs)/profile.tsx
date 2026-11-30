@@ -27,6 +27,8 @@ import SettingsList from "@/components/profile/SettingsList";
 import ChangePasswordModal from "@/components/profile/ChangePasswordModal";
 import CurrencyPickerModal from "@/components/profile/CurrencyPickerModal";
 import PostConnectionDialog from "@/components/plaid/PostConnectionDialog";
+import BuddyProfileSettings from "@/components/buddy/BuddyProfileSettings";
+import { isBuddyTabEnabled } from "@/features/buddy/config";
 
 export default function ProfileScreen() {
   const {
@@ -178,6 +180,8 @@ export default function ProfileScreen() {
             onToggleBillReminders={handleToggleBillReminders}
             onOpenSettings={openNotificationSettings}
           />
+
+          {isBuddyTabEnabled && <BuddyProfileSettings />}
 
           {/* ── Income Section ───────────────────────────────────────────── */}
           <ProfileSectionHeader title="Income" />

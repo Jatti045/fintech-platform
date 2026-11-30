@@ -48,7 +48,8 @@ import { clearRatesCache } from "@/utils/currencyConverter";
 import { DEFAULT_CURRENCY } from "@/constants/Currencies";
 import { pickProfileImage, persistTheme } from "@/utils/profile/profileService";
 
-import type { DeleteAccountPayload, SettingsItem } from "@/types/profile/types";
+import { CHATGPT_CONNECTIONS_URL } from "@/features/buddy/config";
+import type { SettingsItem } from "@/types/profile/types";
 import type { IPlaidItem } from "@/types/plaid/types";
 
 // ─── Return type (explicit so consumers get autocomplete) ───────────────────
@@ -791,8 +792,18 @@ export function useProfile(): UseProfileReturn {
         {
           text: "Log Out",
           style: "destructive",
-          onPress: () => {
-            dispatch(logoutUser());
+          onPress: async () => {
+            const result = await dispatch(logoutUser());
+            if (logoutUser.fulfilled.match(result) && result.payload?.buddyRevocationUnconfirmed) {
+              showAlert({
+                title: "Signed out",
+                message: "ChatGPT revocation could not be confirmed. You can remove Fundleaf in ChatGPT settings.",
+                buttons: [
+                  { text: "Done" },
+                  { text: "Open ChatGPT settings", onPress: () => Linking.openURL(CHATGPT_CONNECTIONS_URL).catch(() => undefined) },
+                ],
+              });
+            }
           },
         },
       ],
@@ -824,19 +835,26 @@ export function useProfile(): UseProfileReturn {
                       const response = await dispatch(
                         deleteUserAccount(user.id),
                       );
-                      const { success, message } =
-                        response.payload as DeleteAccountPayload;
-                      if (success) {
+                      if (deleteUserAccount.fulfilled.match(response) && response.payload.success) {
+                        const unconfirmed = response.payload.buddyRevocationUnconfirmed;
                         showAlert({
                           title: "Account Deleted",
-                          message:
-                            "Your account has been deleted successfully.",
+                          message: unconfirmed
+                            ? "Your Fundleaf account is deleted. ChatGPT revocation could not be confirmed. You can remove Fundleaf in ChatGPT settings."
+                            : "Your account has been deleted successfully.",
+                          buttons: unconfirmed ? [
+                            { text: "Done" },
+                            { text: "Open ChatGPT settings", onPress: () => Linking.openURL(CHATGPT_CONNECTIONS_URL).catch(() => undefined) },
+                          ] : undefined,
                         });
                         router.push("/login");
                       } else {
+                        const message = deleteUserAccount.fulfilled.match(response)
+                          ? response.payload.message
+                          : response.payload;
                         showAlert({
                           title: "Deletion Failed",
-                          message: message || "Failed to delete account.",
+                          message: typeof message === "string" ? message : "Failed to delete account.",
                         });
                       }
                     },

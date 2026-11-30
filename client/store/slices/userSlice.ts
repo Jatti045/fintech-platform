@@ -55,7 +55,7 @@ export const logoutUser = createAsyncThunk(
   "user/logout",
   async (_, { rejectWithValue }) => {
     try {
-      await userAPI.logout();
+      return await userAPI.logout();
     } catch (error: unknown) {
       return rejectWithValue(extractErrorMessage(error, "Logout failed"));
     }
