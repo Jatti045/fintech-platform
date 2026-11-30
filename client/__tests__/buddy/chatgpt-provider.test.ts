@@ -286,6 +286,32 @@ it("lists account-specific models and prevents an unavailable model from sending
   expect(mockFetch).toHaveBeenCalledTimes(3);
 });
 
+it("preserves the model catalog HTTP error when the body is not JSON", async () => {
+  completeConnection();
+  const provider = createChatGptProvider("fundleaf-a", 1);
+  await provider.connect(signal());
+  mockFetch.mockResolvedValueOnce(asExpoResponse(new Response("Gateway error", {
+    status: 503, headers: { "x-request-id": "req_catalog_test" },
+  })));
+  await expect(provider.models(signal())).rejects.toMatchObject({
+    code: "temporary", diagnostic: { status: 503, requestId: "req_catalog_test" },
+  });
+  await expect(provider.connection()).resolves.toMatchObject({ status: "connected" });
+});
+
+it("distinguishes an empty catalog and recovers on refresh with a large catalog", async () => {
+  completeConnection();
+  const provider = createChatGptProvider("fundleaf-a", 1);
+  await provider.connect(signal());
+  mockFetch.mockResolvedValueOnce(json({ models: [] }))
+    .mockResolvedValueOnce(json({ models: [
+      null,
+      { visibility: "list", slug: "test-model", metadata: "x".repeat(130_000) },
+    ] }));
+  await expect(provider.models(signal())).rejects.toMatchObject({ code: "models_empty" });
+  await expect(provider.models(signal())).resolves.toEqual([{ id: "test-model", label: "test-model" }]);
+});
+
 it("keeps separate ChatGPT registrations across workspace selection", async () => {
   completeConnection();
   const provider = createChatGptProvider("fundleaf-a", 1);

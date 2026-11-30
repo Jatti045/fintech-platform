@@ -19,6 +19,7 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
   const [fetchReport] = financialApi.useLazyGetFinancialReportQuery();
   const [connection, setConnection] = useState<BuddyConnection | null>(null);
   const [operation, setOperation] = useState<Operation | null>("loading");
+  const [diagnostic, setDiagnostic] = useState<BuddyError["diagnostic"]>();
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [sharing, setSharing] = useState(false);
   const sharingAllowed = useRef(false);
@@ -56,6 +57,7 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
         const latest = await provider.connection().catch(() => null);
         if (!live()) return;
         if (latest) setConnection(latest);
+        setDiagnostic(error instanceof BuddyError ? error.diagnostic : undefined);
         setFeedback(error instanceof BuddyError ? error.code : "temporary");
       } finally {
         if (live()) setOperation(null);
@@ -76,6 +78,7 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
     setPendingQuestion("");
     setPreview("");
     setFeedback(null);
+    setDiagnostic(undefined);
   }
 
   function setDisclosure(allowed: boolean) {
@@ -95,6 +98,7 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
     active.current = { controller, kind };
     setOperation(kind);
     setFeedback(null);
+    setDiagnostic(undefined);
     try {
       await action(controller.signal);
     } catch (error) {
@@ -112,7 +116,10 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
         }
       }
       if (code === "disabled" || code === "model") applyModels([]);
-      if (code !== "cancelled") setFeedback(code);
+      if (code !== "cancelled") {
+        setDiagnostic(error instanceof BuddyError ? error.diagnostic : undefined);
+        setFeedback(code);
+      }
     } finally {
       if (active.current?.controller === controller) active.current = null;
       if (isCurrent()) {
@@ -168,7 +175,7 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
   }
 
   return {
-    connection, operation, feedback, sharing, messages, draft, pendingQuestion, preview, models, model, setModel,
+    connection, operation, feedback, diagnostic, sharing, messages, draft, pendingQuestion, preview, models, model, setModel,
     setDraft, setSharing: setDisclosure, send, clearChat,
     resetFeedback: () => setFeedback(null),
     cancel: () => active.current?.controller.abort(),

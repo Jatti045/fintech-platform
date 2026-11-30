@@ -26,10 +26,10 @@ export async function withTimeout<T>(
   }
 }
 
-export async function readJson<T>(response: { text(): Promise<string> }): Promise<T> {
+export async function readJson<T>(response: { text(): Promise<string> }, maxLength = 120_000): Promise<T> {
   const text = await response.text();
   try {
-    if (text.length > 120_000) throw new Error();
+    if (text.length > maxLength) throw new Error();
     return JSON.parse(text) as T;
   } catch {
     throw new BuddyError("response");

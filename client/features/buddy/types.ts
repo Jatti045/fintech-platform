@@ -32,7 +32,9 @@ export const MAX_MESSAGES = 7;
 
 export class BuddyError extends Error {
   constructor(readonly code: "cancelled" | "connect" | "authorization" | "plan" | "policy" | "limit"
-    | "busy" | "temporary" | "response" | "disabled" | "model") {
+    | "busy" | "temporary" | "response" | "disabled" | "model" | "models_unavailable" | "models_empty",
+    readonly diagnostic?: { status: number; requestId?: string },
+  ) {
     super(code);
   }
 }

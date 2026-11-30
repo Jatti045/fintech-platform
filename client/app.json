@@ -37,7 +37,7 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.budgee.finance",
-      "versionCode": 79,
+      "versionCode": 80,
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",

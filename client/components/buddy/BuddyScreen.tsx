@@ -39,6 +39,8 @@ const FEEDBACK = {
   policy: "ChatGPT blocked this request. Review your workspace settings or try another account.",
   disabled: "Finance Buddy is unavailable right now. Check your connection and try again.",
   model: "This model is unavailable. Refresh your models to see current options.",
+  models_unavailable: "ChatGPT models couldn’t load. Try refreshing.",
+  models_empty: "ChatGPT returned no selectable models for this account.",
   plan: "This ChatGPT account or workspace can’t use plan sharing right now.",
   limit: "You reached a ChatGPT usage limit. Review it in ChatGPT settings.",
   busy: "Wait a moment and try again.",
@@ -81,6 +83,8 @@ function BuddyConversation({ owner, generation, period }: {
   const input = useRef<TextInput>(null);
   const connected = buddy.connection?.status === "connected";
   const busy = buddy.operation !== null;
+  const loadingModels = buddy.operation === "models" || buddy.operation === "loading"
+    || buddy.operation === "connecting";
   const month = new Date(Date.UTC(period.currentYear, period.currentMonth, 1)).toLocaleDateString(
     undefined, { month: "long", year: "numeric", timeZone: "UTC" },
   );
@@ -188,7 +192,9 @@ function BuddyConversation({ owner, generation, period }: {
           {connected && (
             <>
               <View style={[styles.settings, { backgroundColor: THEME.surface }]}>
-                <Text style={[TYPE.label, { color: THEME.textPrimary }]}>{model?.label ?? "Choose a ChatGPT model"}</Text>
+                <Text accessibilityLiveRegion="polite" style={[TYPE.label, { color: THEME.textPrimary }]}>
+                  {loadingModels ? "Loading ChatGPT models…" : model?.label ?? "Choose a ChatGPT model"}
+                </Text>
                 <View style={styles.actions}>
                   {buddy.models.length > 1 && model && (
                     <TextAction label={showModels ? "Hide models" : "Change model"} disabled={busy}
@@ -267,6 +273,12 @@ function BuddyConversation({ owner, generation, period }: {
               <Text selectable accessibilityLiveRegion="polite" style={[TYPE.body, { color: THEME.danger }]}>
                 {linkFailed ? "Couldn’t open that link." : buddy.feedback && FEEDBACK[buddy.feedback]}
               </Text>
+              {!linkFailed && buddy.diagnostic && (
+                <Text selectable style={[TYPE.caption, { color: THEME.textSecondary }]}>
+                  {buddy.diagnostic.status === 200 ? "Model catalog" : `HTTP ${buddy.diagnostic.status}`}
+                  {buddy.diagnostic.requestId ? ` · Request ${buddy.diagnostic.requestId}` : ""}
+                </Text>
+              )}
               {(buddy.feedback === "limit" || buddy.feedback === "remote_revocation") && (
                 <TextAction label={buddy.feedback === "limit" ? "Open ChatGPT usage" : "Open ChatGPT settings"} link
                   onPress={() => openLink(buddy.feedback === "limit" ? CHATGPT_USAGE_URL : CHATGPT_CONNECTIONS_URL)} />
