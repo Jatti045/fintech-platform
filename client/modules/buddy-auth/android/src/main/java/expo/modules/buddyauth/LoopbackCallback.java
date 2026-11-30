@@ -67,7 +67,7 @@ final class LoopbackCallback implements AutoCloseable {
 
   private static String readRequestLine(InputStream stream) throws IOException {
     long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-    var header = new ByteArrayOutputStream();
+    ByteArrayOutputStream header = new ByteArrayOutputStream();
     int lastFour = 0;
     stream = new java.io.BufferedInputStream(stream);
     while (header.size() < MAX_HEADERS && System.nanoTime() < end) {
