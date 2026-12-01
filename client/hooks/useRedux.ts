@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useColorScheme } from "react-native";
-import { APPEARANCE_PALETTES } from "@/constants/ThemePalettes";
+import { resolvePalette } from "@/constants/ThemePalettes";
 import {
   useDispatch,
   useSelector,
@@ -190,10 +190,7 @@ export const useTheme = () => {
     return {
       ...theme,
       selectedTheme: colorScheme === "dark" ? "Dark" : "Light",
-      THEME:
-        APPEARANCE_PALETTES[theme.selectedAccent ?? "Cobalt"][
-          colorScheme === "dark" ? "DARK" : "LIGHT"
-        ],
+      THEME: resolvePalette(theme.selectedTheme, theme.selectedAccent, colorScheme),
     };
   }, [theme, colorScheme]);
 };

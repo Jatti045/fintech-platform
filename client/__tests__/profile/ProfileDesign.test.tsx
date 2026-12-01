@@ -63,7 +63,7 @@ it.each(["Light", "Dark"])(
     act(() => tree.unmount());
   },
 );
-it("offers exactly System, Light, and Dark", () => {
+it("offers the system appearances and all three color themes", () => {
   const select = jest.fn();
   const tree = mount(
     <ThemeSwitcher
@@ -75,16 +75,11 @@ it("offers exactly System, Light, and Dark", () => {
   expect(button(tree, "System theme").props.accessibilityState.selected).toBe(
     true,
   );
-  const origin = { pageX: 180, pageY: 260 };
-  for (const name of ["Light", "Dark", "System"]) {
-    act(() =>
-      button(tree, `${name} theme`).props.onPress({ nativeEvent: origin }),
-    );
+  const options = ["Light", "Dark", "Cherry Blossom", "Forest Green", "Ocean Blue"];
+  for (const name of [...options, "System"]) {
+    act(() => button(tree, `${name} theme`).props.onPress());
   }
-  expect(select.mock.calls).toEqual([
-    ["Light", origin],
-    ["Dark", origin],
-  ]);
+  expect(select.mock.calls).toEqual(options.map(name => [name]));
   act(() => tree.unmount());
 });
 it("password form preserves exact input, allows visibility toggles, and blocks actions while saving", async () => {

@@ -70,7 +70,7 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
     };
   }, [applyModels, generation, provider]);
 
-  function clearChat() {
+  const clearChat = useCallback(() => {
     sharingAllowed.current = false;
     setSharing(false);
     setMessages([]);
@@ -79,7 +79,12 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
     setPreview("");
     setFeedback(null);
     setDiagnostic(undefined);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (active.current?.kind === "replying") active.current.controller.abort();
+    clearChat();
+  }, [clearChat, period.currentMonth, period.currentYear]);
 
   function setDisclosure(allowed: boolean) {
     if (!allowed) {

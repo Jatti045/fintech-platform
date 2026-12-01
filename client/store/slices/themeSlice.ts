@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import { APPEARANCE_PALETTES, THEME_PALETTES } from "@/constants/ThemePalettes";
+import { isColorTheme, resolvePalette, THEME_PALETTES } from "@/constants/ThemePalettes";
 import type {
   AccentPreference,
   IThemeState,
@@ -9,7 +9,7 @@ import type {
 import { logger } from "@/utils/logger";
 
 export const normalizeThemePreference = (value: unknown): ThemePreference =>
-  value === "Light" || value === "Dark" ? value : "System";
+  value === "Light" || value === "Dark" || isColorTheme(value) ? value : "System";
 
 const initialState: IThemeState = {
   selectedTheme: "System",
@@ -41,10 +41,7 @@ function normalizeAccent(value: unknown): AccentPreference {
 }
 
 function updatePalette(state: IThemeState) {
-  state.THEME =
-    APPEARANCE_PALETTES[state.selectedAccent ?? "Cobalt"][
-      state.selectedTheme === "Dark" ? "DARK" : "LIGHT"
-    ];
+  state.THEME = resolvePalette(state.selectedTheme, state.selectedAccent);
 }
 
 export const loadAccentFromStorage = createAsyncThunk(

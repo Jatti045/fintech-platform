@@ -49,11 +49,13 @@ export async function persistTheme(themeName: import("@/types/theme/types").Them
 // ─── Theme Options ──────────────────────────────────────────────────────────
 // Static config – extracted so the UI component is purely presentational.
 
-import { THEME_PALETTES } from "@/constants/ThemePalettes";
+import { COLOR_THEMES } from "@/constants/ThemePalettes";
 import type { ThemeOption } from "@/types/profile/types";
+import type { ColorTheme } from "@/types/theme/types";
 
 export const THEME_OPTIONS: ThemeOption[] = [
-  { name: "System", color: "", icon: "phone-portrait-outline" },
-  { name: "Light", color: THEME_PALETTES.LIGHT.primary, icon: "sunny-outline" },
-  { name: "Dark", color: THEME_PALETTES.DARK.primary, icon: "moon-outline" },
+  { name: "System" },
+  { name: "Light" },
+  { name: "Dark" },
+  ...(Object.keys(COLOR_THEMES) as ColorTheme[]).map(name => ({ name, color: COLOR_THEMES[name].primary })),
 ];

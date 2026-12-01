@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { BRAND, TYPE } from "@/constants/ThemePalettes";
+import { BRAND, TYPE, isColorTheme } from "@/constants/ThemePalettes";
 import { useTheme } from "@/hooks/useRedux";
 import { hapticSelection } from "@/utils/haptics";
 import { THEME_OPTIONS } from "@/utils/profile/profileService";
@@ -16,21 +16,18 @@ export default function ThemeSwitcher({
   const { THEME } = useTheme();
   return (
     <View style={[styles.options, { backgroundColor: THEME.subtleSurface }]}>
-      {THEME_OPTIONS.map(({ name }) => {
+      {THEME_OPTIONS.map(({ name, color: swatch }) => {
         const selected = selectedTheme === name;
         const color = selected ? THEME.textPrimary : THEME.textSecondary;
+        const icon = selected ? "check" : isColorTheme(name) ? null : icons[name];
         return (
           <TouchableOpacity
             key={name}
             activeOpacity={0.75}
-            onPress={(event) => {
+            onPress={() => {
               if (selected) return;
-              const { pageX, pageY } = event.nativeEvent;
               hapticSelection();
-              onThemeSelect(
-                name,
-                pageX || pageY ? { pageX, pageY } : undefined,
-              );
+              onThemeSelect(name);
             }}
             accessibilityRole="button"
             accessibilityLabel={`${name} theme`}
@@ -42,11 +39,8 @@ export default function ThemeSwitcher({
               },
             ]}
           >
-            <Feather
-              name={selected ? "check" : icons[name]}
-              size={16}
-              color={color}
-            />
+            {icon ? <Feather name={icon} size={16} color={color} accessible={false} />
+              : <View style={[styles.swatch, { backgroundColor: swatch, borderColor: THEME.border }]} />}
             <Text
               style={[
                 TYPE.caption,
@@ -72,7 +66,7 @@ const styles = StyleSheet.create({
   },
   option: {
     flexGrow: 1,
-    flexBasis: 84,
+    flexBasis: "31%",
     flexDirection: "row",
     gap: BRAND.spacing.xs,
     paddingHorizontal: BRAND.spacing.sm,
@@ -81,4 +75,5 @@ const styles = StyleSheet.create({
     minHeight: BRAND.touchTarget,
     borderRadius: 7,
   },
+  swatch: { width: 14, height: 14, borderRadius: 7, borderWidth: StyleSheet.hairlineWidth },
 });

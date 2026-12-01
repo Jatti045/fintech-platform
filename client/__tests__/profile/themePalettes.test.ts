@@ -2,7 +2,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { configureStore } from "@reduxjs/toolkit";
 import {
   APPEARANCE_PALETTES,
+  COLOR_THEMES,
   THEME_PALETTES,
+  isDarkPalette,
   sheetSurface,
 } from "@/constants/ThemePalettes";
 import { THEME_OPTIONS } from "@/utils/profile/profileService";
@@ -18,17 +20,25 @@ jest.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: jest.fn(),
 }));
 
-it("supports exactly System, Light, and Dark", () => {
+it("supports System, Light, Dark, and three full color themes", () => {
   expect(Object.keys(THEME_PALETTES).sort()).toEqual(["DARK", "LIGHT"]);
   expect(THEME_OPTIONS.map((option) => option.name)).toEqual([
     "System",
     "Light",
     "Dark",
+    "Cherry Blossom",
+    "Forest Green",
+    "Ocean Blue",
   ]);
   for (const name of ["Light", "Dark"] as const) {
     expect(reducer(undefined, setTheme(name)).THEME).toEqual(
       THEME_PALETTES[name === "Dark" ? "DARK" : "LIGHT"],
     );
+  }
+  for (const [name, palette] of Object.entries(COLOR_THEMES)) {
+    expect(reducer(undefined, setTheme(name)).THEME).toEqual(palette);
+    expect(isDarkPalette(palette)).toBe(name !== "Cherry Blossom");
+    expect(sheetSurface(palette)).toBe(palette.sheet);
   }
 });
 
@@ -74,7 +84,7 @@ it.each(["Ember", "Aurora"])(
   },
 );
 
-it.each(["Light", "Dark", "System"] as const)(
+it.each(THEME_OPTIONS.map(({ name }) => name))(
   "retains saved %s",
   async (preference) => {
     await AsyncStorage.setItem("selectedTheme", preference);

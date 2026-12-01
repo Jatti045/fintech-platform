@@ -1,8 +1,9 @@
 import FundleafLoader from "@/components/brand/FundleafLoader";
 import Constants from "expo-constants";
-import { BRAND, TYPE, isDarkPalette } from "@/constants/ThemePalettes";
+import { BRAND, TYPE, isColorTheme, resolvePalette } from "@/constants/ThemePalettes";
 import ScreenHeading from "@/components/global/ScreenHeading";
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
 import {
   View,
   Text,
@@ -21,10 +22,7 @@ import ProfileHeader from "@/components/profile/ProfileHeader";
 import BankConnections from "@/components/profile/BankConnections";
 import AccentPicker from "@/components/profile/AccentPicker";
 import ThemeSwitcher from "@/components/profile/ThemeSwitcher";
-import AppearanceSweep, {
-  type AppearanceSweepHandle,
-} from "@/components/profile/AppearanceSweep";
-import type { AppearanceOrigin } from "@/types/profile/types";
+import { useAppearanceRipple } from "@/components/profile/AppearanceRipple";
 import type { ThemePreference } from "@/types/theme/types";
 import CurrencySelector from "@/components/profile/CurrencySelector";
 import NotificationsCard from "@/components/profile/NotificationsCard";
@@ -34,11 +32,16 @@ import ChangePasswordModal from "@/components/profile/ChangePasswordModal";
 import CurrencyPickerModal from "@/components/profile/CurrencyPickerModal";
 import PostConnectionDialog from "@/components/plaid/PostConnectionDialog";
 import BuddyProfileSettings from "@/components/buddy/BuddyProfileSettings";
-import { isBuddyTabEnabled } from "@/features/buddy/config";
+import { BUDDY_PROFILE_SECTION, isBuddyTabEnabled } from "@/features/buddy/config";
+import { useTheme } from "@/hooks/useRedux";
 
 export default function ProfileScreen() {
   const deviceAppearance = useColorScheme();
-  const sweep = useRef<AppearanceSweepHandle>(null);
+  const playRipple = useAppearanceRipple();
+  const { selectedAccent } = useTheme();
+  const scroll = useRef<ScrollView>(null);
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const [buddyPosition, setBuddyPosition] = useState<number>();
   const {
     user,
     THEME,
@@ -85,12 +88,17 @@ export default function ProfileScreen() {
     setConnectedItem,
   } = useProfile();
 
-  function selectAppearance(name: ThemePreference, origin?: AppearanceOrigin) {
-    const nextDark =
-      name === "Dark" || (name === "System" && deviceAppearance === "dark");
-    if (origin && nextDark !== isDarkPalette(THEME)) {
-      sweep.current?.play(origin);
-    }
+  useEffect(() => {
+    if (section !== BUDDY_PROFILE_SECTION || buddyPosition === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      scroll.current?.scrollTo({ y: buddyPosition, animated: false });
+      router.setParams({ section: "" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [buddyPosition, section]);
+
+  function selectAppearance(name: ThemePreference) {
+    playRipple(THEME, resolvePalette(name, selectedAccent, deviceAppearance));
     void handleThemeSelect(name);
   }
 
@@ -104,6 +112,7 @@ export default function ProfileScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
+          ref={scroll}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -154,7 +163,7 @@ export default function ProfileScreen() {
               selectedTheme={selectedTheme}
               onThemeSelect={selectAppearance}
             />
-            <AccentPicker />
+            {!isColorTheme(selectedTheme) && <AccentPicker />}
           </View>
 
           <ProfileSectionHeader title="Reporting" />
@@ -198,7 +207,11 @@ export default function ProfileScreen() {
             onOpenSettings={openNotificationSettings}
           />
 
-          {isBuddyTabEnabled && <BuddyProfileSettings />}
+          {isBuddyTabEnabled && (
+            <View onLayout={({ nativeEvent }) => setBuddyPosition(nativeEvent.layout.y)}>
+              <BuddyProfileSettings />
+            </View>
+          )}
 
           {/* ── Income Section ───────────────────────────────────────────── */}
           <ProfileSectionHeader title="Income" />
@@ -251,7 +264,6 @@ export default function ProfileScreen() {
         onDismiss={() => setConnectedItem(null)}
       />
 
-      <AppearanceSweep ref={sweep} color={THEME.primary} />
       {uploading && <Loader msg="Uploading..." />}
       {deleting && <Loader msg="Deleting..." />}
     </SafeAreaView>

@@ -22,10 +22,11 @@ import { logoutUser, refreshAccountProfile } from "@/store/slices/userSlice";
 import AuthScreen from "@/components/auth/AuthScreen";
 import BrandButton from "@/components/brand/BrandButton";
 import { sessionGeneration } from "@/utils/session";
+import { isDarkPalette } from "@/constants/ThemePalettes";
 
 export function AppRoutes() {
   const dispatch = useAppDispatch();
-  const { THEME, selectedTheme } = useTheme();
+  const { THEME } = useTheme();
   const { user, isAuthenticated, isLoading } = useAuth();
   const [isRestoring, setIsRestoring] = useState(!isAuthenticated);
   const [restoringAppearance, setRestoringAppearance] = useState(true);
@@ -140,7 +141,7 @@ export function AppRoutes() {
   return (
     <>
       <StatusBar
-        barStyle={selectedTheme === "Light" ? "dark-content" : "light-content"}
+        barStyle={isDarkPalette(THEME) ? "light-content" : "dark-content"}
       />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" redirect={!homeAllowed} />

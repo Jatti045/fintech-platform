@@ -10,3 +10,4 @@ export const isBuddyTabEnabled =
 export const CHATGPT_USAGE_URL = "https://chatgpt.com/#settings/usage";
 export const CHATGPT_CONNECTIONS_URL = "https://chatgpt.com/#settings/ConnectedApps";
 export const OPENAI_PRIVACY_URL = "https://openai.com/policies/privacy-policy/";
+export const BUDDY_PROFILE_SECTION = "finance-buddy";

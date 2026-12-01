@@ -39,7 +39,9 @@ export interface ITheme {
 
 export type AccentPreference = "Cobalt" | "Iris" | "Fern";
 
-export type ThemePreference = "System" | "Light" | "Dark";
+export type ColorTheme = "Cherry Blossom" | "Forest Green" | "Ocean Blue";
+
+export type ThemePreference = "System" | "Light" | "Dark" | ColorTheme;
 
 export interface IThemeState {
   selectedTheme: ThemePreference;

@@ -4,7 +4,7 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import { useColorScheme } from "react-native";
 import { useTheme } from "@/hooks/useRedux";
-import { APPEARANCE_PALETTES, THEME_PALETTES } from "@/constants/ThemePalettes";
+import { APPEARANCE_PALETTES, COLOR_THEMES, THEME_PALETTES } from "@/constants/ThemePalettes";
 import reducer, {
   loadThemeFromStorage,
   setTheme,
@@ -26,11 +26,14 @@ function contrast(a: string, b: string) {
 }
 
 it.each(
-  Object.entries(APPEARANCE_PALETTES).flatMap(([name, palette]) =>
-    Object.entries(palette).map(
-      ([appearance, colors]) => [`${name} ${appearance}`, colors] as const,
+  [
+    ...Object.entries(APPEARANCE_PALETTES).flatMap(([name, palette]) =>
+      Object.entries(palette).map(
+        ([appearance, colors]) => [`${name} ${appearance}`, colors] as const,
+      ),
     ),
-  ),
+    ...Object.entries(COLOR_THEMES),
+  ],
 )("%s semantic foregrounds meet normal-text contrast", (_appearance, t) => {
   for (const foreground of [
     t.textPrimary,

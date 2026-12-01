@@ -4,7 +4,7 @@ Fundleaf helps people see where their monthly income went, find individual trans
 
 ## Color and type
 
-Cobalt is the default color scheme. Iris and Fern can be selected under Profile → Appearance. Each scheme has a light and dark version and follows the System, Light, or Dark preference independently. Positive income, warning, and danger colors have the same meanings in every scheme.
+Cobalt is the default color scheme. Iris and Fern can be selected under Profile → Appearance. Each scheme has a light and dark version and follows the System, Light, or Dark preference independently. Cherry Blossom, Forest Green, and Ocean Blue each supply a complete palette. Positive income, warning, and danger colors have the same meanings in every theme.
 
 | Role            | Light     | Dark      |
 | --------------- | --------- | --------- |
@@ -17,7 +17,7 @@ Cobalt is the default color scheme. Iris and Fern can be selected under Profile 
 | Fern accent     | `#146653` | `#93DECA` |
 | Danger          | `#AA3449` | `#FFADB8` |
 
-`constants/ThemePalettes.ts` owns these roles, including the corresponding on-accent, selected, and statement colors. Keep accent color in the spending ribbon, primary actions, and selection. Let neutral surfaces, alignment, and typography distinguish other content. Normal text pairs pass 4.5:1 contrast in all six combinations.
+`constants/ThemePalettes.ts` owns these roles, including the corresponding on-accent, selected, and statement colors. Keep accent color in the spending ribbon, primary actions, and selection. Let neutral surfaces, alignment, and typography distinguish other content. Normal text pairs pass 4.5:1 contrast across the appearance and color-theme palettes.
 
 DM Sans semibold sets the screen headings and large totals. System text supplies labels, reading copy, and controls. Ledgers use tabular digits and right-align amounts. Protect full values at large text sizes and keep source-currency details below the converted amount.
 
@@ -30,6 +30,7 @@ Use 20 dp page gutters, a 4 dp spacing grid, 48 dp touch targets, and hairlines 
 - Transaction search and creation share one row, with filters alongside the ledger. The category picker uses categories from transactions in the selected reporting month. Keep the virtualized list and original-currency references.
 - Budgets and Home use the same totals for spending within set limits and outside them. The Categories section surfaces every overspent category ahead of others. Forms identify the reporting month, and Month setup validates each selected limit before applying the batch.
 - Profile groups appearance and the color scheme separately from reporting currency and bank settings.
+- Finance Buddy keeps the composer below the conversation and above the keyboard. The header opens Profile → Finance Buddy, which contains the summary switch and collapsed privacy, plan, and model details.
 
 ## Motion
 
@@ -40,4 +41,6 @@ Use 20 dp page gutters, a 4 dp spacing grid, 48 dp touch targets, and hairlines 
 | Swipe-to-delete animates the icon through legacy Animated | The native Reanimated gesture moves the row                | Keeps row movement responsive while the ledger renders              |
 | Sheet physics vary with platform defaults                 | One damped, non-bouncing spring with system reduced motion | Gives the sheet a consistent response to release and dismissal      |
 
-`constants/Motion.ts` owns interaction timings. A tap traces the selected cash flow ribbon in 390 ms. A light–dark appearance change applies the new palette immediately and sends a 420 ms leaf sweep from the selected control. A preference change that keeps the same palette updates the selection alone. Busy states share a leaf-outline loader that turns static under reduced motion. Keep frequent screen transitions quiet. With system reduced motion, skip button scale, snap the tab indicator, and disable sheet travel. Preserve keyboard, safe-area, back, and unsaved-draft behavior.
+`constants/Motion.ts` owns interaction timings. A tap traces the selected cash flow ribbon in 390 ms. Changing the palette sends a 420 ms circular ripple from the top-right corner to the bottom-left corner. With system reduced motion, skip the ripple and button scale, snap the tab indicator, and disable sheet travel. Preserve keyboard, safe-area, back, and unsaved-draft behavior.
+
+Busy states use `FundleafLoader`, which defaults to scaling circles and displays a static graphic under reduced motion. Set `DEFAULT_LOADER` in `components/brand/FundleafLoader.tsx` to switch the app-wide default. Use the optional `variant` prop to select a graphic for an individual loading state.

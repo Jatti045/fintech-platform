@@ -28,11 +28,12 @@ const provider: jest.Mocked<BuddyProvider> = {
   disconnect: jest.fn(),
 };
 
+function Harness({ month = period }: { month?: typeof period }) {
+  buddy = useBuddy(provider, 1, month);
+  return null;
+}
+
 async function render() {
-  function Harness() {
-    buddy = useBuddy(provider, 1, period);
-    return null;
-  }
   await act(async () => { tree = renderer.create(<Harness />); });
 }
 
@@ -112,4 +113,27 @@ it("withdraws consent while receiving a reply, clears it, and ignores late data"
   await act(async () => { finish(); });
   expect(buddy.messages).toEqual([]);
   expect(buddy.draft).toBe("");
+});
+
+it("cancels the old month’s reply and resets consent when the active month rolls over", async () => {
+  let finish!: () => void;
+  provider.reply.mockImplementation(({ signal, onPreview }) => new Promise(resolve => {
+    onPreview?.("Previous month’s reply");
+    finish = () => {
+      expect(signal.aborted).toBe(true);
+      resolve({ text: "Late reply", truncated: false });
+    };
+  }));
+  await render();
+  act(() => { buddy.setSharing(true); buddy.setDraft("How much?"); });
+  await act(async () => { void buddy.send(); });
+  expect(buddy.preview).toBe("Previous month’s reply");
+
+  const next = new Date(Date.UTC(period.currentYear, period.currentMonth + 1));
+  act(() => tree.update(<Harness month={{ currentMonth: next.getUTCMonth(), currentYear: next.getUTCFullYear() }} />));
+  expect(buddy.sharing).toBe(false);
+  expect(buddy.preview).toBe("");
+  expect(buddy.draft).toBe("");
+  await act(async () => { finish(); });
+  expect(buddy.messages).toEqual([]);
 });

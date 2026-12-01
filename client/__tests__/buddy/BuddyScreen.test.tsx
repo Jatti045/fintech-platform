@@ -1,6 +1,10 @@
 import React from "react";
 import renderer, { act } from "react-test-renderer";
 import BuddyScreen from "@/components/buddy/BuddyScreen";
+import BuddyProfileSettings from "@/components/buddy/BuddyProfileSettings";
+import BuddySessionProvider from "@/features/buddy/BuddySession";
+import { router } from "expo-router";
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput } from "react-native";
 import { THEME_PALETTES } from "@/constants/ThemePalettes";
 import type { BuddyProvider } from "@/features/buddy/types";
 import { currentBuddyMonth } from "@/features/buddy/use-buddy";
@@ -23,7 +27,11 @@ jest.mock("@/hooks/useRedux", () => ({
 }));
 jest.mock("@/utils/session", () => ({ sessionGeneration: () => 1 }));
 jest.mock("@/features/buddy/native-auth", () => ({ nativeBuddyAuth: {} }));
-jest.mock("@/features/buddy/config", () => ({ get isBuddyTabEnabled() { return enabled; } }));
+jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
+jest.mock("@/features/buddy/config", () => ({
+  ...jest.requireActual("@/features/buddy/config"),
+  get isBuddyTabEnabled() { return enabled; },
+}));
 jest.mock("@/features/buddy/chatgpt-provider", () => ({ createChatGptProvider: () => provider }));
 jest.mock("@/store/api/apiSlice", () => ({
   api: { useLazyGetFinancialReportQuery: () => [fetchReport] },
@@ -32,11 +40,17 @@ jest.mock("@/store/api/apiSlice", () => ({
 let tree: renderer.ReactTestRenderer;
 const byLabel = (label: string) => tree.root.findAll(node =>
   typeof node.type === "string" && node.props.accessibilityLabel === label)[0];
+const renderTab = (tab: "buddy" | "profile") => (
+  <BuddySessionProvider>
+    {tab === "buddy" ? <BuddyScreen /> : <BuddyProfileSettings />}
+  </BuddySessionProvider>
+);
 
 beforeEach(() => {
   jest.clearAllMocks();
   enabled = true;
-  provider.connection.mockResolvedValue({ status: "connected", accountId: "one", accounts: [] });
+  provider.connection.mockResolvedValue({ status: "connected", accountId: "one", email: "buddy@example.com",
+    accounts: [{ id: "one", status: "connected", email: "buddy@example.com" }] });
   provider.models.mockResolvedValue([{ id: "first", label: "First" }, { id: "second", label: "Second" }]);
   const period = currentBuddyMonth();
   fetchReport.mockReturnValue({ unwrap: async () => ({
@@ -49,12 +63,12 @@ afterEach(() => act(() => tree.unmount()));
 
 it("does not load credentials or models when the direct screen route is disabled", async () => {
   enabled = false;
-  await act(async () => { tree = renderer.create(<BuddyScreen />); });
+  await act(async () => { tree = renderer.create(renderTab("buddy")); });
   expect(tree.toJSON()).toBeNull();
   expect(provider.connection).not.toHaveBeenCalled();
 });
 
-it("requires consent and a model, then enables withdrawal during a streamed reply", async () => {
+it("shares a draft, consent, and model across tabs and supports withdrawal during a reply", async () => {
   let complete!: () => void;
   provider.reply.mockImplementation(({ onPreview, signal }) => new Promise((resolve) => {
     onPreview?.("Provisional answer");
@@ -63,17 +77,63 @@ it("requires consent and a model, then enables withdrawal during a streamed repl
       resolve({ text: "Completed after withdrawal", truncated: false });
     };
   }));
-  await act(async () => { tree = renderer.create(<BuddyScreen />); });
+  await act(async () => { tree = renderer.create(renderTab("buddy")); });
   act(() => byLabel("Question for Finance Buddy").props.onChangeText("How much?"));
   expect(byLabel("Send question").props.disabled).toBe(true);
-  act(() => byLabel("Share this month’s summary").props.onValueChange(true));
-  expect(byLabel("Send question").props.disabled).toBe(true);
+  act(() => byLabel("Finance Buddy settings").props.onPress());
+  expect(router.navigate).toHaveBeenCalledWith({ pathname: "/(tabs)/profile", params: { section: "finance-buddy" } });
+  expect(byLabel("Share summary")).toBeUndefined();
+  act(() => tree.update(renderTab("profile")));
+  act(() => byLabel("Share summary").props.onValueChange(true));
+  act(() => byLabel("ChatGPT model").props.onPress());
   act(() => byLabel("Second").props.onPress());
+  act(() => tree.update(renderTab("buddy")));
+  expect(byLabel("Question for Finance Buddy").props.value).toBe("How much?");
   expect(byLabel("Send question").props.disabled).toBe(false);
   await act(async () => { byLabel("Send question").props.onPress(); });
   expect(JSON.stringify(tree.toJSON())).toContain("Provisional answer");
-  act(() => byLabel("Stop sharing").props.onPress());
+  expect(provider.reply).toHaveBeenCalledWith(expect.objectContaining({ model: "second" }));
+  act(() => tree.update(renderTab("profile")));
+  expect(byLabel("Share summary").props.disabled).toBe(false);
+  act(() => byLabel("Share summary").props.onValueChange(false));
+  act(() => tree.update(renderTab("buddy")));
   expect(JSON.stringify(tree.toJSON())).not.toContain("Provisional answer");
   await act(async () => { complete(); });
   expect(JSON.stringify(tree.toJSON())).not.toContain("Completed after withdrawal");
+  expect(byLabel("Send question").props.disabled).toBe(true);
+  expect(provider.connection).toHaveBeenCalledTimes(1);
+});
+
+it("starts Profile details collapsed and refreshes the model choices from Profile", async () => {
+  await act(async () => { tree = renderer.create(renderTab("profile")); });
+  for (const label of ["Privacy", "ChatGPT plan", "ChatGPT model"]) {
+    expect(byLabel(label).props.accessibilityState.expanded).toBe(false);
+  }
+  expect(byLabel("OpenAI privacy policy")).toBeUndefined();
+  expect(byLabel("Disconnect")).toBeUndefined();
+  expect(byLabel("Refresh models")).toBeUndefined();
+  act(() => byLabel("Privacy").props.onPress());
+  expect(byLabel("OpenAI privacy policy")).toBeDefined();
+  act(() => byLabel("ChatGPT plan").props.onPress());
+  expect(byLabel("OpenAI privacy policy")).toBeUndefined();
+  expect(byLabel("Disconnect")).toBeDefined();
+  act(() => byLabel("ChatGPT model").props.onPress());
+  provider.models.mockResolvedValueOnce([{ id: "new", label: "New model" }]);
+  await act(async () => { byLabel("Refresh models").props.onPress(); });
+  expect(byLabel("New model").props.accessibilityState.checked).toBe(true);
+  expect(byLabel("Refresh models").props.disabled).toBe(false);
+});
+
+it.each(["android", "ios"] as const)("avoids the %s keyboard with the composer outside the message scroll", async os => {
+  const previous = Platform.OS;
+  Object.assign(Platform, { OS: os });
+  try {
+    await act(async () => { tree = renderer.create(renderTab("buddy")); });
+    const avoiding = tree.root.findByType(KeyboardAvoidingView);
+    expect(avoiding.props.behavior).toBe("padding");
+    expect(avoiding.findAllByType(TextInput)).toHaveLength(1);
+    expect(avoiding.findByType(ScrollView).findAllByType(TextInput)).toHaveLength(0);
+  } finally {
+    Object.assign(Platform, { OS: previous });
+  }
 });

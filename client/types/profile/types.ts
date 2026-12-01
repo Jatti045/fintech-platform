@@ -15,8 +15,7 @@ export interface SettingsItem {
 /** Shape of the theme option rendered in the theme switcher. */
 export interface ThemeOption {
   name: ThemePreference;
-  color: string;
-  icon: string;
+  color?: string;
 }
 
 /** Payload returned by delete-account dispatch. */
@@ -48,16 +47,10 @@ export interface ProfileHeaderProps extends ThemedProps {
   onDeleteImage: () => void;
 }
 
-/** Origin of an appearance selection in root-view coordinates. */
-export interface AppearanceOrigin {
-  pageX: number;
-  pageY: number;
-}
-
 /** Props for ThemeSwitcher. */
 export interface ThemeSwitcherProps extends ThemedProps {
   selectedTheme: ThemePreference;
-  onThemeSelect: (name: ThemePreference, origin?: AppearanceOrigin) => void;
+  onThemeSelect: (name: ThemePreference) => void;
 }
 
 /** Props for CurrencySelector (the row that opens the picker). */
