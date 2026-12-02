@@ -40,8 +40,9 @@ function BuddyConversation({ buddy }: { buddy: NonNullable<ReturnType<typeof use
   const scroll = useRef<ScrollView>(null);
   const input = useRef<TextInput>(null);
   const connected = buddy.connection?.status === "connected";
-  const busy = buddy.operation !== null;
-  const canSend = Boolean(buddy.sharing && buddy.model && !busy && buddy.draft.trim() && buddy.feedback !== "limit");
+  const followLatest = useRef(true);
+  const { actions } = buddy;
+  const canSend = actions.send;
   const recovery = buddy.connection?.status === "reconnect" || buddy.connection?.status === "ineligible";
 
   return (
@@ -49,7 +50,7 @@ function BuddyConversation({ buddy }: { buddy: NonNullable<ReturnType<typeof use
       <View style={[styles.page, styles.header, { borderBottomColor: THEME.border }]}>
         <ScreenHeading title="Finance Buddy" accessory={
           <View style={styles.actions}>
-            {connected && buddy.messages.length > 0 && <BuddyAction label="New chat" disabled={busy} onPress={buddy.clearChat} />}
+            {connected && buddy.messages.length > 0 && <BuddyAction label="New chat" disabled={!actions.newChat} onPress={() => { followLatest.current = true; buddy.clearChat(); }} />}
             <Pressable accessibilityRole="button" accessibilityLabel="Finance Buddy settings" onPress={openBuddySettings}
               style={[styles.settingsButton, { backgroundColor: THEME.subtleSurface }]}>
               <Feather name="settings" size={19} color={THEME.textPrimary} accessible={false} />
@@ -61,8 +62,15 @@ function BuddyConversation({ buddy }: { buddy: NonNullable<ReturnType<typeof use
 
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={styles.flex}
         keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.scroll}
+        scrollEventThrottle={64}
+        onScroll={({ nativeEvent }) => {
+          const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+          followLatest.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 72;
+        }}
         onContentSizeChange={() => {
-          if (buddy.pendingQuestion || buddy.messages.length) scroll.current?.scrollToEnd({ animated: false });
+          if (followLatest.current && (buddy.pendingQuestion || buddy.messages.length)) {
+            scroll.current?.scrollToEnd({ animated: false });
+          }
         }}>
         <View style={styles.page}>
           {!buddy.connection && (
@@ -70,7 +78,7 @@ function BuddyConversation({ buddy }: { buddy: NonNullable<ReturnType<typeof use
               {buddy.operation === "loading" ? (
                 <FundleafLoader color={THEME.primary} size="small" />
               ) : (
-                <BrandButton label="Try again" onPress={() => void buddy.reload()} />
+                <BrandButton label="Try again" disabled={!actions.retryConnection} onPress={() => void buddy.reload()} />
               )}
             </View>
           )}
@@ -92,7 +100,7 @@ function BuddyConversation({ buddy }: { buddy: NonNullable<ReturnType<typeof use
                     : "Connect an eligible ChatGPT plan to power your replies. The connection is saved on this device."}
               </Text>
               <BrandButton label={recovery ? "Restore ChatGPT connection" : "Continue with ChatGPT"}
-                loading={buddy.operation === "connecting"} loadingLabel="Waiting for ChatGPT…" disabled={busy}
+                loading={buddy.operation === "connecting"} loadingLabel="Waiting for ChatGPT…" disabled={!actions.connect}
                 onPress={() => void buddy.connect()} />
               {buddy.operation === "connecting" && <BuddyAction label="Cancel connection" onPress={buddy.cancel} />}
             </View>
@@ -103,7 +111,7 @@ function BuddyConversation({ buddy }: { buddy: NonNullable<ReturnType<typeof use
                 <View style={styles.group}>
                   <Text accessibilityRole="header" style={[TYPE.label, { color: THEME.textPrimary }]}>Try asking</Text>
                   {PROMPTS.map((prompt) => (
-                    <Pressable key={prompt} accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}
+                    <Pressable key={prompt} accessibilityRole="button" accessibilityState={{ disabled: !actions.editDraft }} disabled={!actions.editDraft}
                       style={[styles.prompt, { borderColor: THEME.border, backgroundColor: THEME.surface }]}
                       onPress={() => { buddy.setDraft(prompt); input.current?.focus(); }}>
                       <Text style={[TYPE.body, styles.flex, { color: THEME.textPrimary }]}>{prompt}</Text>
@@ -135,12 +143,13 @@ function BuddyConversation({ buddy }: { buddy: NonNullable<ReturnType<typeof use
                   <View style={styles.thinking}>
                     <FundleafLoader color={THEME.primary} size="small" />
                     <Text accessibilityLiveRegion="polite" style={[TYPE.caption, { color: THEME.textSecondary }]}>
-                      {buddy.preview ? "Receiving reply…" : "Preparing your reply…"}
+                      Preparing your reply…
                     </Text>
                     <BuddyAction label="Cancel reply" onPress={buddy.cancel} />
                   </View>
                   {!!buddy.preview && (
-                    <View style={[styles.message, { backgroundColor: THEME.surface }]}>
+                    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
+                      style={[styles.message, { backgroundColor: THEME.surface }]}>
                       <Text style={[TYPE.body, { color: THEME.textPrimary }]}>{buddy.preview}</Text>
                     </View>
                   )}
@@ -156,19 +165,19 @@ function BuddyConversation({ buddy }: { buddy: NonNullable<ReturnType<typeof use
         <View style={[styles.page, styles.composer, { borderTopColor: THEME.border }]}>
           <View style={styles.composerRow}>
             <TextInput ref={input} accessibilityLabel="Question for Finance Buddy" value={buddy.draft}
-              onChangeText={buddy.setDraft} maxLength={MAX_QUESTION_LENGTH} multiline editable={!busy}
+              onChangeText={buddy.setDraft} maxLength={MAX_QUESTION_LENGTH} multiline editable={actions.editDraft}
               placeholder="Ask about this month…" placeholderTextColor={THEME.placeholderText}
               style={[TYPE.body, styles.input, { color: THEME.textPrimary,
                 borderColor: THEME.border, backgroundColor: THEME.inputBackground }]} />
             <Pressable accessibilityRole="button" accessibilityLabel="Send question"
               accessibilityState={{ disabled: !canSend }} disabled={!canSend}
-              onPress={() => void buddy.send()} style={[styles.send, {
+              onPress={() => { followLatest.current = true; void buddy.send(); }} style={[styles.send, {
                 backgroundColor: canSend ? THEME.primary : THEME.disabledBackground,
               }]}>
               <Feather name="arrow-up" size={22} color={canSend ? THEME.onPrimary : THEME.textDisabled} accessible={false} />
             </Pressable>
           </View>
-          {!busy && (!buddy.sharing || !buddy.model) && (
+          {!buddy.operation && !buddy.sharingPending && (!buddy.sharing || !buddy.model) && (
             <BuddyAction label={buddy.sharing ? "Choose a model in Profile" : "Enable summary sharing in Profile"}
               onPress={openBuddySettings} />
           )}
@@ -185,7 +194,7 @@ export default function BuddyScreen() {
   if (!isBuddyTabEnabled) return null;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "web" ? undefined : "padding"}
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={[styles.flex, { backgroundColor: THEME.background }]}>
       <SafeAreaView edges={["top", "left", "right"]} style={styles.flex}>
         {buddy ? <BuddyConversation buddy={buddy} /> : (

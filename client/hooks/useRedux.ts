@@ -178,18 +178,15 @@ export const useTransactionMutationStatus = () => {
   );
 };
 
-// Custom hook for theme state selection (returns the slice reference —
-// stable unless the theme itself changes, so no custom equality needed)
 export const useTheme = () => {
-  const theme = useAppSelector((state) => state.theme);
+  const theme = useAppSelector(state => state.theme);
   const colorScheme = useColorScheme();
   return useMemo(() => {
-    if (theme.selectedTheme !== "System") return theme;
-    // Expose the effective name to existing controls that choose foreground
-    // contrast by theme name; keep the stored preference as System.
+    const effectiveAppearance = theme.selectedTheme === "System"
+      ? colorScheme === "dark" ? "Dark" : "Light" : theme.selectedTheme;
     return {
       ...theme,
-      selectedTheme: colorScheme === "dark" ? "Dark" : "Light",
+      effectiveAppearance,
       THEME: resolvePalette(theme.selectedTheme, theme.selectedAccent, colorScheme),
     };
   }, [theme, colorScheme]);

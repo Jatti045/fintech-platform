@@ -12,12 +12,11 @@ export function currentBuddyMonth() {
   return { currentMonth: now.getUTCMonth(), currentYear: now.getUTCFullYear() };
 }
 
-type Operation = "loading" | "connecting" | "disconnecting" | "models" | "replying";
-type Feedback = BuddyError["code"] | "financial_report" | "remote_revocation";
-
-function sharingChangeAllowed(operation: Operation | null, allowed: boolean) {
-  return !operation || (!allowed && (operation === "replying" || operation === "models"));
-}
+type Operation = "loading" | "connecting" | "disconnecting" | "models" | "selectingModel" | "replying";
+type Feedback = BuddyError["code"] | "financial_report" | "remote_revocation" | "model_save";
+type PreferenceChange = { accountId: string; target: boolean; phase: "saving" | "failed" };
+const authorizationChanged = (code: Feedback) => code === "connect" || code === "authorization" || code === "plan";
+const feedbackCode = (error: unknown) => error instanceof BuddyError ? error.code : "temporary";
 
 export function useBuddy(provider: BuddyProvider, generation: number, period: ReturnType<typeof currentBuddyMonth>) {
   const [fetchReport] = financialApi.useLazyGetFinancialReportQuery();
@@ -25,66 +24,16 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
   const [operation, setOperation] = useState<Operation | null>("loading");
   const [diagnostic, setDiagnostic] = useState<BuddyError["diagnostic"]>();
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const sharingAllowed = useRef(false);
-  const savingSharing = useRef(false);
-  const [sharingPending, setSharingPending] = useState(false);
-  const [sharingSaveError, setSharingSaveError] = useState<"enable" | "disable" | null>(null);
+  const [sharingChange, setSharingChange] = useState<PreferenceChange | null>(null);
+  const preference = useRef({ revision: 0, pending: false, blockRestore: false });
   const [messages, setMessages] = useState<BuddyMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [pendingQuestion, setPendingQuestion] = useState("");
   const [preview, setPreview] = useState("");
   const [models, setModels] = useState<BuddyModel[]>([]);
-  const [model, setModel] = useState<string>();
   const active = useRef<{ controller: AbortController; kind: Operation } | null>(null);
   const mounted = useRef(false);
   const isCurrent = () => mounted.current && sessionGeneration() === generation;
-
-  const applyConnection = useCallback((value: BuddyConnection | null) => {
-    sharingAllowed.current = value?.status === "connected" && value.sharing;
-    setConnection(value);
-  }, []);
-
-  function applySharing(allowed: boolean) {
-    sharingAllowed.current = allowed;
-    setConnection(previous => previous && { ...previous, sharing: allowed });
-  }
-
-  const applyModels = useCallback((available: BuddyModel[]) => {
-    setModels(available);
-    setModel(previous => available.some(({ id }) => id === previous) ? previous
-      : available.length === 1 ? available[0].id : undefined);
-  }, []);
-
-  useEffect(() => {
-    mounted.current = true;
-    const controller = new AbortController();
-    const live = () => !controller.signal.aborted && sessionGeneration() === generation;
-    void (async () => {
-      try {
-        const value = await provider.connection();
-        if (!live()) return;
-        if (value.status === "connected") {
-          const available = await provider.models(controller.signal);
-          if (live()) applyModels(available);
-        }
-        if (live()) applyConnection(value);
-      } catch (error) {
-        if (!live()) return;
-        const latest = await provider.connection().catch(() => null);
-        if (!live()) return;
-        applyConnection(latest);
-        setDiagnostic(error instanceof BuddyError ? error.diagnostic : undefined);
-        setFeedback(error instanceof BuddyError ? error.code : "temporary");
-      } finally {
-        if (live()) setOperation(null);
-      }
-    })();
-    return () => {
-      controller.abort();
-      mounted.current = false;
-      active.current?.controller.abort();
-    };
-  }, [applyConnection, applyModels, generation, provider]);
 
   const clearChat = useCallback(() => {
     if (active.current?.kind === "replying") active.current.controller.abort();
@@ -96,71 +45,154 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
     setDiagnostic(undefined);
   }, []);
 
-  useEffect(() => {
-    clearChat();
-  }, [clearChat, period.currentMonth, period.currentYear]);
+  const applyConnection = useCallback((value: BuddyConnection | null, revision: number) => {
+    setConnection(previous => {
+      if (!value || value.status !== "connected") return value;
+      const { blockRestore, revision: current } = preference.current;
+      if (blockRestore) return { ...value, sharing: false };
+      if (current !== revision) return { ...value, sharing: previous?.accountId === value.accountId && !!previous?.sharing };
+      return value;
+    });
+  }, []);
 
-  function syncConnection(value: BuddyConnection | null) {
-    const accountChanged = value?.accountId !== connection?.accountId;
-    const disconnected = connection?.status === "connected" && value?.status !== "connected";
-    if (accountChanged || disconnected) setSharingSaveError(null);
-    if (accountChanged || disconnected || (sharingAllowed.current && !value?.sharing)) clearChat();
-    applyConnection(value);
+  const showError = useCallback((error: unknown) => {
+    const code = feedbackCode(error);
+    if (code === "cancelled") return;
+    setDiagnostic(error instanceof BuddyError ? error.diagnostic : undefined);
+    setFeedback(code);
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    const controller = new AbortController();
+    const live = () => !controller.signal.aborted && sessionGeneration() === generation;
+    const revision = preference.current.revision;
+    active.current = { controller, kind: "loading" };
+    void (async () => {
+      try {
+        const value = await provider.connection();
+        if (!live()) return;
+        applyConnection(value, revision);
+        if (value.status !== "connected") return;
+
+        // Publish the restored preference before making a potentially slow catalog request.
+        active.current = { controller, kind: "models" };
+        setOperation("models");
+        try {
+          const available = await provider.models(controller.signal);
+          if (live()) setModels(available);
+        } catch (error) {
+          if (!live()) return;
+          if (authorizationChanged(feedbackCode(error))) {
+            const latest = await provider.connection().catch(() => null);
+            if (!live()) return;
+            applyConnection(latest, revision);
+          }
+          showError(error);
+        }
+      } catch (error) {
+        if (live()) showError(error);
+      } finally {
+        if (active.current?.controller === controller) active.current = null;
+        if (live()) setOperation(null);
+      }
+    })();
+    return () => {
+      controller.abort();
+      mounted.current = false;
+      active.current?.controller.abort();
+    };
+  }, [applyConnection, generation, provider, showError]);
+
+  useEffect(clearChat, [clearChat, period.currentMonth, period.currentYear]);
+
+  const accountId = connection?.accountId;
+  const connected = connection?.status === "connected" && !!accountId;
+  const sharing = connected && !!connection.sharing;
+  const model = models.find(({ id }) => id === connection?.preferredModel)?.id
+    ?? (models.length === 1 ? models[0].id : undefined);
+  const sharingPending = sharingChange?.phase === "saving";
+  const sharingFailure = sharingChange?.phase === "failed" && sharingChange.accountId === accountId ? sharingChange : null;
+  const idle = !operation && !sharingPending;
+  const canEnable = connected && !sharingPending && (!operation || operation === "models");
+  const canWithdraw = connected && !sharingPending;
+  const actions = {
+    send: connected && idle && sharing && !!model && !!draft.trim() && draft.trim().length <= MAX_QUESTION_LENGTH && feedback !== "limit",
+    editDraft: connected && idle,
+    connect: idle && !!connection,
+    switchAccount: idle && !!connection,
+    disconnect: idle && !!accountId && connection?.status !== "disconnected",
+    refreshModels: connected && idle,
+    selectModel: connected && idle,
+    newChat: connected && idle && messages.length > 0,
+    retryConnection: idle && !connection,
+    changeSharing: sharing ? canWithdraw : canEnable,
+    retryWithdrawal: canWithdraw && !!sharingFailure && !sharingFailure.target,
+  };
+
+  function syncConnection(value: BuddyConnection | null, revision: number) {
+    const changed = value?.accountId !== accountId || value?.status !== "connected";
+    if (changed) {
+      clearChat();
+      setModels([]);
+    } else if (sharing && !value.sharing && revision === preference.current.revision) {
+      clearChat();
+    }
+    applyConnection(value, revision);
   }
 
   async function setDisclosure(allowed: boolean) {
-    const accountId = connection?.accountId;
-    if (!isCurrent() || !accountId || connection.status !== "connected" || savingSharing.current
-      || !sharingChangeAllowed(active.current?.kind ?? operation, allowed)) return;
-    savingSharing.current = true;
-    setSharingPending(true);
-    setSharingSaveError(null);
+    if (!isCurrent() || !accountId || !connected || preference.current.pending
+      || (allowed && active.current && active.current.kind !== "models")) return;
+    const revision = ++preference.current.revision;
+    preference.current.pending = true;
+    preference.current.blockRestore = true;
+    setSharingChange({ accountId, target: allowed, phase: "saving" });
     if (!allowed) {
-      applySharing(false);
+      setConnection(previous => previous && { ...previous, sharing: false });
       clearChat();
     }
     try {
       await provider.setSharing(accountId, allowed);
-      if (isCurrent()) applySharing(allowed);
+      if (!isCurrent() || revision !== preference.current.revision) return;
+      preference.current.blockRestore = false;
+      setConnection(previous => previous?.accountId === accountId && previous.status === "connected"
+        ? { ...previous, sharing: allowed } : previous);
+      setSharingChange(null);
     } catch {
-      if (isCurrent()) {
-        applySharing(false);
-        setSharingSaveError(allowed ? "enable" : "disable");
+      if (isCurrent() && revision === preference.current.revision) {
+        setConnection(previous => previous?.accountId === accountId ? { ...previous, sharing: false } : previous);
+        setSharingChange({ accountId, target: allowed, phase: "failed" });
       }
     } finally {
-      savingSharing.current = false;
-      if (isCurrent()) setSharingPending(false);
+      if (revision === preference.current.revision) preference.current.pending = false;
     }
   }
 
-  async function run(kind: Operation, action: (signal: AbortSignal) => Promise<void>) {
-    if (active.current || savingSharing.current || !isCurrent() || operation === "loading") return;
+  async function run(kind: Operation, action: (signal: AbortSignal, revision: number) => Promise<void>) {
+    if (active.current || preference.current.pending || !isCurrent() || operation === "loading") return;
     const controller = new AbortController();
+    const revision = preference.current.revision;
     active.current = { controller, kind };
     setOperation(kind);
     setFeedback(null);
     setDiagnostic(undefined);
     try {
-      await action(controller.signal);
+      await action(controller.signal, revision);
     } catch (error) {
       if (!isCurrent() || controller.signal.aborted) return;
-      const code = error instanceof BuddyError ? error.code : "temporary";
-      if (code === "connect" || code === "authorization" || code === "plan"
-        || kind === "connecting" || kind === "disconnecting") {
-        const value = await provider.connection().catch(() => null);
+      const code = feedbackCode(error);
+      if (authorizationChanged(code) || kind === "connecting" || kind === "disconnecting") {
+        const latest = await provider.connection().catch(() => null);
         if (!isCurrent() || controller.signal.aborted) return;
-        syncConnection(value);
-        if (value?.status !== "connected" || value.accountId !== connection?.accountId) applyModels([]);
+        syncConnection(latest, revision);
       }
       if (code === "sharing_required") {
-        applySharing(false);
+        setConnection(previous => previous && { ...previous, sharing: false });
         clearChat();
       }
-      if (code === "disabled" || code === "model") applyModels([]);
-      if (code !== "cancelled") {
-        setDiagnostic(error instanceof BuddyError ? error.diagnostic : undefined);
-        setFeedback(code);
-      }
+      if (code === "disabled" || code === "model" || active.current?.kind === "models") setModels([]);
+      showError(error);
     } finally {
       if (active.current?.controller === controller) active.current = null;
       if (isCurrent()) {
@@ -171,25 +203,30 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
     }
   }
 
-  async function loadConnection(value: BuddyConnection, signal: AbortSignal) {
-    if (!isCurrent() || signal.aborted) return;
-    syncConnection(value);
-    applyModels([]);
-    if (value.status !== "connected") return;
+  async function discoverModels(signal: AbortSignal) {
+    setModels([]);
     const available = await provider.models(signal);
-    if (isCurrent() && !signal.aborted) applyModels(available);
+    if (isCurrent() && !signal.aborted) setModels(available);
+  }
+
+  async function loadConnection(value: BuddyConnection, signal: AbortSignal, revision: number) {
+    if (!isCurrent() || signal.aborted) return;
+    syncConnection(value, revision);
+    if (value.status !== "connected") return;
+    if (active.current) active.current.kind = "models";
+    setOperation("models");
+    await discoverModels(signal);
   }
 
   function send() {
+    if (!actions.send || !accountId || !model || preference.current.blockRestore) return;
     const text = draft.trim();
-    const accountId = connection?.accountId;
-    if (!sharingAllowed.current || !accountId || connection.status !== "connected" || !model
-      || !text || text.length > MAX_QUESTION_LENGTH || feedback === "limit" || operation) return;
-    return run("replying", async (signal) => {
-      const allowed = () => isCurrent() && !signal.aborted && sharingAllowed.current;
+    return run("replying", async (signal, revision) => {
+      const allowed = () => isCurrent() && !signal.aborted && !preference.current.blockRestore
+        && preference.current.revision === revision;
       setPendingQuestion(text);
       const request = fetchReport(period, false);
-      // Cancel only this turn's wait. Other screens can share the report query.
+      // Cancel this turn's wait. Other screens can share the report query.
       const report = await new Promise<Awaited<ReturnType<typeof request.unwrap>> | null>((resolve) => {
         const cancel = () => resolve(null);
         signal.addEventListener("abort", cancel);
@@ -206,7 +243,7 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
       const history = [...messages.slice(-(MAX_MESSAGES - 1)), question];
       const reply = await provider.reply({
         accountId, model, messages: history, context: buildBuddyContext(report), signal,
-        onPreview: (output) => { if (allowed()) setPreview(output); },
+        onPreview: output => { if (allowed()) setPreview(output); },
       });
       if (!allowed()) return;
       setMessages(current => [
@@ -217,29 +254,36 @@ export function useBuddy(provider: BuddyProvider, generation: number, period: Re
   }
 
   return {
-    connection, operation, feedback, diagnostic, sharing: connection?.sharing ?? false,
-    canChangeSharing: Boolean(connection?.status === "connected" && connection.accountId && !sharingPending
-      && sharingChangeAllowed(operation, !connection.sharing)),
-    sharingPending, sharingSaveError, messages, draft, pendingQuestion, preview, models, model, setModel,
+    connection, operation, feedback, diagnostic, actions, sharing, sharingPending,
+    sharingSaveError: sharingFailure ? sharingFailure.target ? "enable" : "disable" : null,
+    messages, draft, pendingQuestion, preview, models, model,
     setDraft, setSharing: setDisclosure, send, clearChat,
     resetFeedback: () => setFeedback(null),
     cancel: () => active.current?.controller.abort(),
-    connect: (add = false) => run("connecting", async (signal) =>
-      loadConnection(await provider.connect(signal, add), signal)),
-    selectAccount: (account: string) => run("connecting", async (signal) =>
-      loadConnection(await provider.selectAccount(account), signal)),
-    disconnect: () => run("disconnecting", async (signal) => {
-      applySharing(false);
+    connect: (add = false) => actions.connect && run("connecting", async (signal, revision) =>
+      loadConnection(await provider.connect(signal, add), signal, revision)),
+    selectAccount: (account: string) => actions.switchAccount && account !== accountId
+      && run("connecting", async (signal, revision) =>
+        loadConnection(await provider.selectAccount(account), signal, revision)),
+    disconnect: () => actions.disconnect && run("disconnecting", async (signal, revision) => {
       clearChat();
+      setConnection(previous => previous && { ...previous, sharing: false });
       const result = await provider.disconnect();
       if (!isCurrent()) return;
-      await loadConnection(await provider.connection(), signal);
+      await loadConnection(await provider.connection(), signal, revision);
       if (isCurrent() && !result.revoked) setFeedback("remote_revocation");
     }),
-    refreshModels: () => run("models", async (signal) => {
-      const available = await provider.models(signal);
-      if (isCurrent() && !signal.aborted) applyModels(available);
-    }),
-    reload: () => run("loading", async (signal) => loadConnection(await provider.connection(), signal)),
+    setModel: (id: string) => actions.selectModel && accountId && models.some(option => option.id === id)
+      ? run("selectingModel", async (signal) => {
+        try {
+          await provider.setModel(accountId, id);
+          if (isCurrent() && !signal.aborted) setConnection(previous => previous && { ...previous, preferredModel: id });
+        } catch {
+          if (isCurrent() && !signal.aborted) setFeedback("model_save");
+        }
+      }) : undefined,
+    refreshModels: () => actions.refreshModels && run("models", discoverModels),
+    reload: () => actions.retryConnection && run("loading", async (signal, revision) =>
+      loadConnection(await provider.connection(), signal, revision)),
   };
 }

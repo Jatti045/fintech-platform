@@ -104,7 +104,7 @@ test.each(["logout", "deletion"] as const)("%s removes the persisted Finance Bud
   await saveBuddySharing(user.id, generation, account.clientId, true);
   expect(await readBuddySharing(user.id, generation, account)).toBe(true);
   const keys = await AsyncStorage.getAllKeys();
-  const consentKey = keys.find(key => key.endsWith(":buddy-monthly-summary-sharing-v1"))!;
+  const consentKey = keys.find(key => key.endsWith(":buddy-monthly-summary-sharing-v2"))!;
   expect(await AsyncStorage.getItem(consentKey)).not.toContain(account.subject);
 
   const previous = apiClient.defaults.adapter;

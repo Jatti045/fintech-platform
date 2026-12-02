@@ -4,7 +4,7 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import { useColorScheme } from "react-native";
 import { useTheme } from "@/hooks/useRedux";
-import { APPEARANCE_PALETTES, COLOR_THEMES, THEME_PALETTES } from "@/constants/ThemePalettes";
+import { APPEARANCE_PALETTES, THEME_PALETTES } from "@/constants/ThemePalettes";
 import reducer, {
   loadThemeFromStorage,
   setTheme,
@@ -32,7 +32,6 @@ it.each(
         ([appearance, colors]) => [`${name} ${appearance}`, colors] as const,
       ),
     ),
-    ...Object.entries(COLOR_THEMES),
   ],
 )("%s semantic foregrounds meet normal-text contrast", (_appearance, t) => {
   for (const foreground of [
@@ -84,6 +83,8 @@ it("uses device appearance without a saved preference and follows subsequent cha
     tree = renderer.create(render());
   });
   expect(result.THEME).toBe(THEME_PALETTES.DARK);
+  expect(result.selectedTheme).toBe("System");
+  expect(result.effectiveAppearance).toBe("Dark");
   expect(store.getState().theme.selectedTheme).toBe("System");
   scheme.mockReturnValue("light");
   renderer.act(() => {

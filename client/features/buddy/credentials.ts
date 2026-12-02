@@ -1,12 +1,12 @@
-import { readEncryptedCache, removeEncryptedCacheEntry, writeEncryptedCache } from "@/utils/encryptedStorage";
+import { readEncryptedCache, writeEncryptedCache } from "@/utils/encryptedStorage";
 import { sessionGeneration, withSessionGeneration } from "@/utils/session";
 import { BuddyError, type BuddyStatus } from "./types";
 
+import {
+  buddyConsentState, discardLegacyConsent, readConsent, withdrawConsent, writeConsent, type BuddyScope,
+} from "./preferences";
+
 const ENTRY = "buddy-chatgpt-registration-v1";
-const SHARING_ENTRY = "buddy-monthly-summary-sharing-v1";
-
-type BuddySharing = { clientId: string; subject: string };
-
 export type BuddyTokens = {
   access: string;
   refresh?: string;
@@ -21,6 +21,7 @@ export type BuddyRegistration = {
   status: BuddyStatus;
   tokens?: BuddyTokens;
   revocationUnconfirmed?: boolean;
+  modelEpoch?: string;
 };
 
 export type BuddyVault = {
@@ -41,50 +42,70 @@ export async function readBuddyVault(owner: string, generation: number): Promise
   const saved = await readEncryptedCache<BuddyVault | BuddyRegistration>(owner, ENTRY);
   requireBuddySession(generation);
   if (!saved) return { accounts: [] };
-  if ("accounts" in saved) return saved;
-  return { accounts: [saved], selected: saved.clientId };
+  if (typeof saved !== "object") return { accounts: [] };
+  if ("accounts" in saved) {
+    return Array.isArray(saved.accounts) ? {
+      ...saved, accounts: saved.accounts.filter(account => typeof account?.clientId === "string"),
+    } : { accounts: [] };
+  }
+  return typeof saved.clientId === "string" ? { accounts: [saved], selected: saved.clientId } : { accounts: [] };
 }
 
 export function selectedBuddyAccount(vault: BuddyVault) {
   return vault.accounts.find(({ clientId }) => clientId === vault.selected);
 }
 
-function sharingScope(account?: BuddyRegistration): BuddySharing | null {
+export function sharingScope(account?: BuddyRegistration): BuddyScope | null {
   if (account?.status !== "connected" || !account.tokens || typeof account.subject !== "string" || !account.subject) return null;
   return { clientId: account.clientId, subject: account.subject };
 }
 
-export async function readBuddySharing(owner: string, generation: number, account?: BuddyRegistration) {
-  const scope = sharingScope(account);
-  if (!scope) return false;
-  const saved = await readEncryptedCache<BuddySharing>(owner, SHARING_ENTRY);
-  requireBuddySession(generation);
-  return saved?.clientId === scope.clientId && saved.subject === scope.subject;
+export function blockBuddySharing(owner: string, generation: number) {
+  const state = buddyConsentState(owner, generation);
+  state.revision++;
+  state.blocked = true;
+  state.cancelReply?.();
+  return state;
 }
 
-async function clearBuddySharing(owner: string) {
-  try {
-    await removeEncryptedCacheEntry(owner, SHARING_ENTRY);
-  } catch {
-    // Overwrite a previous opt-in if the storage backend cannot remove the entry.
-    await writeEncryptedCache(owner, SHARING_ENTRY, null);
-  }
+export async function readBuddySharing(owner: string, generation: number, account?: BuddyRegistration) {
+  const scope = sharingScope(account);
+  const state = buddyConsentState(owner, generation);
+  const revision = state.revision;
+  if (!scope || state.blocked) return false;
+  const allowed = await readConsent(owner, scope);
+  requireBuddySession(generation);
+  return allowed && !state.blocked && revision === state.revision;
 }
 
 export async function saveBuddySharing(owner: string, generation: number, accountId: string, allowed: boolean) {
+  requireBuddySession(generation);
+  const isExiting = () => exiting.has(operationKey(owner, generation));
+  if (allowed && isExiting()) throw new BuddyError("cancelled");
+  const state = blockBuddySharing(owner, generation);
+  const revision = state.revision;
   await withSessionGeneration(generation, async () => {
+    if (state.revision !== revision) throw new BuddyError("cancelled");
     const account = selectedBuddyAccount(await readBuddyVault(owner, generation));
     if (!allowed) {
-      // A failed credential read must not prevent withdrawal. The session has only one active opt-in.
       if (account && account.clientId !== accountId) throw new BuddyError("cancelled");
-      await clearBuddySharing(owner);
-      return;
+      await withdrawConsent(owner);
+    } else {
+      const scope = sharingScope(account);
+      if (!scope || scope.clientId !== accountId) throw new BuddyError("sharing_required");
+      if (state.revision !== revision) throw new BuddyError("cancelled");
+      const committed = await writeConsent(owner, scope, () => state.revision === revision && !isExiting());
+      if (!committed) throw new BuddyError("cancelled");
+      if (state.revision !== revision) {
+        await withdrawConsent(owner);
+        throw new BuddyError("cancelled");
+      }
     }
-    const scope = sharingScope(account);
-    if (!scope || scope.clientId !== accountId) throw new BuddyError("sharing_required");
-    await writeEncryptedCache(owner, SHARING_ENTRY, scope);
+    // The previous format could not distinguish a failed withdrawal from a valid opt-in.
+    await discardLegacyConsent(owner).catch(() => undefined);
   });
   requireBuddySession(generation);
+  if (state.revision === revision) state.blocked = false;
 }
 
 export async function saveBuddyVault(owner: string, generation: number, vault: BuddyVault) {
@@ -92,13 +113,18 @@ export async function saveBuddyVault(owner: string, generation: number, vault: B
     const previous = sharingScope(selectedBuddyAccount(await readBuddyVault(owner, generation)));
     const next = sharingScope(selectedBuddyAccount(vault));
     if (next && (next.clientId !== previous?.clientId || next.subject !== previous.subject)) {
-      await clearBuddySharing(owner);
+      blockBuddySharing(owner, generation);
+      await withdrawConsent(owner);
     }
     try {
       await writeEncryptedCache(owner, ENTRY, vault);
     } finally {
       // On revocation, try both writes so either can prevent reuse of the old consent.
-      if (previous && !next) await clearBuddySharing(owner);
+      if (!next && (previous || vault.selected)) {
+        blockBuddySharing(owner, generation);
+        // An inactive registration already prevents restoration if these secondary writes fail.
+        await withdrawConsent(owner).catch(() => undefined);
+      }
     }
   });
   requireBuddySession(generation);
@@ -109,12 +135,15 @@ export async function runBuddyOperation<T>(
   generation: number,
   signal: AbortSignal | undefined,
   action: (signal: AbortSignal) => Promise<T>,
+  replying = false,
 ): Promise<T> {
   requireBuddySession(generation, signal);
   const key = operationKey(owner, generation);
   if (active.has(key) || exiting.has(key)) throw new BuddyError("busy");
   const controller = new AbortController();
   const abort = () => controller.abort();
+  const consent = buddyConsentState(owner, generation);
+  if (replying) consent.cancelReply = abort;
   signal?.addEventListener("abort", abort);
   const done = Promise.resolve().then(() => {
     requireBuddySession(generation, controller.signal);
@@ -124,6 +153,7 @@ export async function runBuddyOperation<T>(
   try {
     return await done;
   } finally {
+    if (replying && consent.cancelReply === abort) consent.cancelReply = undefined;
     active.delete(key);
     signal?.removeEventListener("abort", abort);
   }
@@ -134,10 +164,12 @@ export function revokeBuddyForSessionEnd(owner: string, generation: number): Pro
   const key = operationKey(owner, generation);
   const previous = exiting.get(key);
   if (previous) return previous;
+  blockBuddySharing(owner, generation);
   const revoke = Promise.resolve().then(async () => {
     const operation = active.get(key);
     operation?.controller.abort();
     await operation?.done.catch(() => undefined);
+    await withSessionGeneration(generation, () => withdrawConsent(owner)).catch(() => undefined);
     const vault = await readBuddyVault(owner, generation);
     const grants = vault.accounts.flatMap(account => account.tokens?.refresh
       ? [{ clientId: account.clientId, refresh: account.tokens.refresh }]

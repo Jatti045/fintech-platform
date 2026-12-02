@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { AUTH_TOKEN_STORAGE_KEY, USER_DATA_STORAGE_KEY } from "@/constants/storageKeys";
+import { AUTH_TOKEN_STORAGE_KEY, BUDDY_CONSENT_WITNESS, USER_DATA_STORAGE_KEY } from "@/constants/storageKeys";
 import { getAuthToken, setAuthToken, clearAuthToken } from "./secureStorage";
 import { logger } from "./logger";
 import * as SecureStore from "expo-secure-store";
@@ -38,6 +38,8 @@ export function establishSession(token: string, user: unknown): Promise<void> {
     generation++;
     resetState();
     await SecureStore.deleteItemAsync(SESSION_USER_ID_KEY);
+    try { await SecureStore.deleteItemAsync(BUDDY_CONSENT_WITNESS); }
+    catch { logger.warn("session", "Could not remove the Finance Buddy consent witness"); }
     try { await clearEncryptedCache(); await migrateLegacyFinancialCache(); }
     catch { logger.warn("session", "Cache cleanup will retry; cached data is unavailable"); }
     await setAuthToken(token);
@@ -82,6 +84,7 @@ export function invalidateSession(expected?: SessionIdentity | null): Promise<bo
     const results = await Promise.allSettled([
       clearAuthToken(),
       clearEncryptedCache(),
+      SecureStore.deleteItemAsync(BUDDY_CONSENT_WITNESS),
       SecureStore.deleteItemAsync(SESSION_USER_ID_KEY),
       (async () => {
         const keys = await AsyncStorage.getAllKeys();

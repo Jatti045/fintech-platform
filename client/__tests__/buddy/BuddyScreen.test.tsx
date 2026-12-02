@@ -13,7 +13,7 @@ let enabled = true;
 const fetchReport = jest.fn();
 const provider: jest.Mocked<BuddyProvider> = {
   connection: jest.fn(), connect: jest.fn(), selectAccount: jest.fn(),
-  disconnect: jest.fn(), models: jest.fn(), reply: jest.fn(), setSharing: jest.fn(),
+  disconnect: jest.fn(), models: jest.fn(), reply: jest.fn(), setSharing: jest.fn(), setModel: jest.fn(),
 };
 
 jest.mock("react-native", () => ({
@@ -52,6 +52,7 @@ beforeEach(() => {
   provider.connection.mockResolvedValue({ status: "connected", accountId: "one", email: "buddy@example.com",
     accounts: [{ id: "one", status: "connected", email: "buddy@example.com" }], sharing: false });
   provider.setSharing.mockResolvedValue(undefined);
+  provider.setModel.mockResolvedValue(undefined);
   provider.models.mockResolvedValue([{ id: "first", label: "First" }, { id: "second", label: "Second" }]);
   const period = currentBuddyMonth();
   fetchReport.mockReturnValue({ unwrap: async () => ({
@@ -83,11 +84,11 @@ it("shares a draft, consent, and model across tabs and supports withdrawal durin
   expect(byLabel("Send question").props.disabled).toBe(true);
   act(() => byLabel("Finance Buddy settings").props.onPress());
   expect(router.navigate).toHaveBeenCalledWith({ pathname: "/(tabs)/profile", params: { section: "finance-buddy" } });
-  expect(byLabel("Share summary")).toBeUndefined();
+  expect(byLabel("Share monthly summary")).toBeUndefined();
   act(() => tree.update(renderTab("profile")));
-  await act(async () => { byLabel("Share summary").props.onValueChange(true); });
-  act(() => byLabel("ChatGPT model").props.onPress());
-  act(() => byLabel("Second").props.onPress());
+  await act(async () => { byLabel("Share monthly summary").props.onValueChange(true); });
+  act(() => byLabel("AI model").props.onPress());
+  await act(async () => { byLabel("Second").props.onPress(); });
   act(() => tree.update(renderTab("buddy")));
   expect(byLabel("Question for Finance Buddy").props.value).toBe("How much?");
   expect(byLabel("Send question").props.disabled).toBe(false);
@@ -95,8 +96,8 @@ it("shares a draft, consent, and model across tabs and supports withdrawal durin
   expect(JSON.stringify(tree.toJSON())).toContain("Provisional answer");
   expect(provider.reply).toHaveBeenCalledWith(expect.objectContaining({ model: "second" }));
   act(() => tree.update(renderTab("profile")));
-  expect(byLabel("Share summary").props.disabled).toBe(false);
-  await act(async () => { byLabel("Share summary").props.onValueChange(false); });
+  expect(byLabel("Share monthly summary").props.disabled).toBe(false);
+  await act(async () => { byLabel("Share monthly summary").props.onValueChange(false); });
   act(() => tree.update(renderTab("buddy")));
   expect(JSON.stringify(tree.toJSON())).not.toContain("Provisional answer");
   await act(async () => { complete(); });
@@ -105,20 +106,17 @@ it("shares a draft, consent, and model across tabs and supports withdrawal durin
   expect(provider.connection).toHaveBeenCalledTimes(1);
 });
 
-it("starts Profile details collapsed and refreshes the model choices from Profile", async () => {
+it("opens focused account and model sheets and keeps privacy closed by default", async () => {
   await act(async () => { tree = renderer.create(renderTab("profile")); });
-  for (const label of ["Privacy", "ChatGPT plan", "ChatGPT model"]) {
-    expect(byLabel(label).props.accessibilityState.expanded).toBe(false);
-  }
-  expect(byLabel("OpenAI privacy policy")).toBeUndefined();
+  expect(byLabel("Privacy and data sharing").props.accessibilityState.expanded).toBe(false);
   expect(byLabel("Disconnect")).toBeUndefined();
   expect(byLabel("Refresh models")).toBeUndefined();
-  act(() => byLabel("Privacy").props.onPress());
-  expect(byLabel("OpenAI privacy policy")).toBeDefined();
-  act(() => byLabel("ChatGPT plan").props.onPress());
-  expect(byLabel("OpenAI privacy policy")).toBeUndefined();
+
+  act(() => byLabel("ChatGPT account").props.onPress());
   expect(byLabel("Disconnect")).toBeDefined();
-  act(() => byLabel("ChatGPT model").props.onPress());
+  act(() => byLabel("Dismiss Manage ChatGPT account").props.onPress());
+
+  act(() => byLabel("AI model").props.onPress());
   provider.models.mockResolvedValueOnce([{ id: "new", label: "New model" }]);
   await act(async () => { byLabel("Refresh models").props.onPress(); });
   expect(byLabel("New model").props.accessibilityState.checked).toBe(true);
@@ -129,13 +127,13 @@ it("waits for restoration before showing the sharing switch on app launch", asyn
   let restore!: (value: Awaited<ReturnType<BuddyProvider["connection"]>>) => void;
   provider.connection.mockImplementationOnce(() => new Promise(resolve => { restore = resolve; }));
   await act(async () => { tree = renderer.create(renderTab("profile")); });
-  expect(byLabel("Share summary")).toBeUndefined();
+  expect(byLabel("Share monthly summary")).toBeUndefined();
 
   await act(async () => {
     restore({ status: "connected", accountId: "one", accounts: [], sharing: true });
   });
-  expect(byLabel("Share summary").props.value).toBe(true);
-  expect(byLabel("Share summary").props.disabled).toBe(false);
+  expect(byLabel("Share monthly summary").props.value).toBe(true);
+  expect(byLabel("Share monthly summary").props.disabled).toBe(false);
   expect(provider.setSharing).not.toHaveBeenCalled();
 });
 
@@ -145,10 +143,23 @@ it.each(["android", "ios"] as const)("avoids the %s keyboard with the composer o
   try {
     await act(async () => { tree = renderer.create(renderTab("buddy")); });
     const avoiding = tree.root.findByType(KeyboardAvoidingView);
-    expect(avoiding.props.behavior).toBe("padding");
+    expect(avoiding.props.behavior).toBe(os === "ios" ? "padding" : undefined);
     expect(avoiding.findAllByType(TextInput)).toHaveLength(1);
     expect(avoiding.findByType(ScrollView).findAllByType(TextInput)).toHaveLength(0);
   } finally {
     Object.assign(Platform, { OS: previous });
   }
+});
+
+it("offers privacy withdrawal and shows catalog progress independently", async () => {
+  let finish!: (models: { id: string; label: string }[]) => void;
+  provider.connection.mockResolvedValueOnce({ status: "connected", accountId: "one", accounts: [], sharing: true });
+  provider.models.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await act(async () => { tree = renderer.create(renderTab("profile")); });
+  expect(byLabel("Share monthly summary").props.value).toBe(true);
+  expect(byLabel("Share monthly summary").props.disabled).toBe(false);
+  await act(async () => { byLabel("Share monthly summary").props.onValueChange(false); });
+  expect(byLabel("Share monthly summary").props.value).toBe(false);
+  await act(async () => { finish([{ id: "first", label: "First" }]); });
+  expect(byLabel("Privacy and data sharing").props.accessibilityState.expanded).toBe(false);
 });

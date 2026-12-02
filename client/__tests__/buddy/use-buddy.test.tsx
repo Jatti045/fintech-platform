@@ -26,7 +26,7 @@ const provider: jest.Mocked<BuddyProvider> = {
   models: jest.fn(),
   selectAccount: jest.fn(),
   disconnect: jest.fn(),
-  setSharing: jest.fn(),
+  setSharing: jest.fn(), setModel: jest.fn(),
 };
 const connected = { status: "connected", accountId: "first", accounts: [], sharing: false } as const;
 
@@ -44,6 +44,7 @@ beforeEach(() => {
   jest.mocked(sessionGeneration).mockReturnValue(1);
   provider.connection.mockResolvedValue({ ...connected, accounts: [] });
   provider.setSharing.mockResolvedValue(undefined);
+  provider.setModel.mockResolvedValue(undefined);
   provider.models.mockResolvedValue([{ id: "test", label: "Test" }]);
   provider.reply.mockResolvedValue({ text: "Your tracked expenses total CAD 40.", truncated: false });
   fetchReport.mockReturnValue({ unwrap: () => Promise.resolve(report) });
@@ -173,4 +174,70 @@ it("cancels the old month’s reply and keeps consent when the active month roll
   await act(async () => { finish(); });
   expect(buddy.messages).toEqual([]);
   expect(provider.setSharing).toHaveBeenCalledTimes(1);
+});
+
+it("restores sharing before model discovery and allows withdrawal while the catalog is delayed", async () => {
+  provider.connection.mockResolvedValue({ ...connected, accounts: [], sharing: true, preferredModel: "test" });
+  let finish!: (models: { id: string; label: string }[]) => void;
+  provider.models.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await render();
+  expect(buddy.sharing).toBe(true);
+  expect(buddy.operation).toBe("models");
+  expect(buddy.actions.changeSharing).toBe(true);
+  expect(buddy.actions.send).toBe(false);
+  await act(async () => { await buddy.setSharing(false); });
+  await act(async () => { finish([{ id: "test", label: "Test" }]); });
+  expect(buddy.sharing).toBe(false);
+  expect(buddy.model).toBe("test");
+  expect(provider.reply).not.toHaveBeenCalled();
+});
+
+it("retains a saved model and consent when catalog discovery fails, then validates the model after retry", async () => {
+  provider.connection.mockResolvedValue({ ...connected, accounts: [], sharing: true, preferredModel: "test" });
+  provider.models.mockRejectedValueOnce(new Error("offline"));
+  await render();
+  expect(buddy.connection?.preferredModel).toBe("test");
+  expect(buddy.model).toBeUndefined();
+  expect(buddy.sharing).toBe(true);
+  expect(buddy.actions.send).toBe(false);
+  expect(buddy.actions.refreshModels).toBe(true);
+  provider.models.mockResolvedValueOnce([{ id: "test", label: "Test" }, { id: "another", label: "Another" }]);
+  await act(async () => { await buddy.refreshModels(); });
+  expect(buddy.model).toBe("test");
+});
+
+it("cannot replace a withdrawal with a late connection response from an account operation", async () => {
+  const optedIn = { ...connected, accounts: [], sharing: true };
+  provider.connection.mockResolvedValue(optedIn);
+  let finish!: (value: typeof optedIn) => void;
+  provider.connect.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await render();
+  await act(async () => { void buddy.connect(true); });
+  expect(buddy.actions.changeSharing).toBe(true);
+  await act(async () => { await buddy.setSharing(false); });
+  await act(async () => { finish(optedIn); });
+  act(() => buddy.setDraft("How much?"));
+  await act(async () => { await buddy.send(); });
+  expect(buddy.sharing).toBe(false);
+  expect(provider.reply).not.toHaveBeenCalled();
+});
+
+it("keeps rendered eligibility aligned with synchronous guards during a preference write", async () => {
+  await render();
+  let finish!: () => void;
+  provider.setSharing.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  act(() => { void buddy.setSharing(true); });
+  expect(buddy.actions.connect).toBe(false);
+  expect(buddy.actions.selectModel).toBe(false);
+  expect(buddy.actions.disconnect).toBe(false);
+  await act(async () => {
+    await buddy.connect(true);
+    await buddy.selectAccount("another");
+    await buddy.refreshModels();
+  });
+  expect(provider.connect).not.toHaveBeenCalled();
+  expect(provider.selectAccount).not.toHaveBeenCalled();
+  expect(provider.models).toHaveBeenCalledTimes(1);
+  await act(async () => { finish(); });
+  expect(buddy.actions.connect).toBe(true);
 });

@@ -15,7 +15,7 @@ export default function AccentPicker() {
   return (
     <View style={styles.group}>
       <Text style={[TYPE.label, { color: THEME.textPrimary }]}>
-        Color scheme
+        Accent colour
       </Text>
       <View style={styles.options}>
         {(Object.keys(ACCENTS) as AccentPreference[]).map((name) => {
@@ -34,18 +34,12 @@ export default function AccentPicker() {
                 hapticSelection();
                 void dispatch(selectAccent(name));
               }}
-              style={[
-                styles.option,
-                {
-                  borderColor: selected ? colors.ink : THEME.border,
-                  backgroundColor: selected ? colors.soft : THEME.surface,
-                },
-              ]}
+              style={styles.option}
             >
-              <View style={[styles.swatch, { backgroundColor: colors.ink }]}>
-                {selected && (
-                  <Feather name="check" size={14} color={colors.onInk} />
-                )}
+              <View style={[styles.ring, { borderColor: selected ? THEME.textPrimary : "transparent" }]}>
+                <View style={[styles.swatch, { backgroundColor: colors.ink }]}>
+                  {selected && <Feather name="check" size={14} color={colors.onInk} accessible={false} />}
+                </View>
               </View>
               <Text style={[TYPE.caption, { color: THEME.textPrimary }]}>
                 {name}
@@ -61,21 +55,12 @@ export default function AccentPicker() {
 const styles = StyleSheet.create({
   group: { gap: BRAND.spacing.sm, marginTop: BRAND.spacing.md },
   options: { flexDirection: "row", flexWrap: "wrap", gap: BRAND.spacing.sm },
-  option: {
-    flexGrow: 1,
-    flexBasis: 76,
-    minHeight: 64,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    padding: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
+  option: { minWidth: BRAND.touchTarget, minHeight: BRAND.touchTarget, alignItems: "center", gap: 3, padding: 4 },
+  ring: { padding: 3, borderRadius: 20, borderWidth: 1 },
   swatch: {
-    height: 22,
-    width: 22,
-    borderRadius: 11,
+    height: 26,
+    width: 26,
+    borderRadius: 13,
     alignItems: "center",
     justifyContent: "center",
   },

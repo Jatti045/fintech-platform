@@ -18,9 +18,13 @@ const MAX_STREAM_BYTES = 2_000_000;
 export async function readBuddyResponse(
   body: ReadableStream<Uint8Array> | null,
   onPreview?: (text: string) => void,
+  signal?: AbortSignal,
 ): Promise<BuddyReply> {
+  if (signal?.aborted) throw new BuddyError("cancelled");
   if (!body) throw new BuddyError("response");
   const reader = body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  signal?.addEventListener("abort", cancel, { once: true });
   const decoder = new TextDecoder("utf-8");
   let bytes = 0;
   let pending = "";
@@ -29,6 +33,7 @@ export async function readBuddyResponse(
   try {
     while (true) {
       const { done, value } = await reader.read();
+      if (signal?.aborted) throw new BuddyError("cancelled");
       if (done) break;
       bytes += value.byteLength;
       if (bytes > MAX_STREAM_BYTES) throw new BuddyError("response");
@@ -64,7 +69,8 @@ export async function readBuddyResponse(
     }
     throw new BuddyError("temporary");
   } finally {
-    void reader.cancel().catch(() => undefined);
+    signal?.removeEventListener("abort", cancel);
+    cancel();
     reader.releaseLock();
   }
 }

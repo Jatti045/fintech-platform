@@ -1,5 +1,5 @@
 import type { TextStyle } from "react-native";
-import type { AccentPreference, ColorTheme, ITheme, ThemePreference } from "@/types/theme/types";
+import type { AccentPreference, ITheme, ThemePreference } from "@/types/theme/types";
 
 export const BRAND = {
   overlay: "rgba(8, 10, 16, 0.58)",
@@ -209,101 +209,17 @@ export const APPEARANCE_PALETTES = {
 
 export const THEME_PALETTES = APPEARANCE_PALETTES.Cobalt;
 
-export const COLOR_THEMES = {
-  "Cherry Blossom": {
-    ...THEME_PALETTES.LIGHT,
-    background: "#FFF4F7",
-    surface: "#FFFDFE",
-    surfaceHover: "#FDE8F0",
-    subtleSurface: "#FAE7EF",
-    disabledBackground: "#F3E2E9",
-    border: "#E9CFDA",
-    sheet: "#FFFDFE",
-    inputBackground: "#FFF9FB",
-    textPrimary: "#34212D",
-    textSecondary: "#6F4960",
-    placeholderText: "#6F4960",
-    primary: "#982455",
-    primaryHover: "#7B1C44",
-    secondary: "#982455",
-    accentSurface: "#FBDCE9",
-    chart1: "#982455",
-    statement: "#762346",
-    statementText: "#FFF9FB",
-    statementMuted: "#F8D9E7",
-    statementAccent: "#FFC1DA",
-    statementRule: "#B76789",
-  },
-  "Forest Green": {
-    ...THEME_PALETTES.DARK,
-    background: "#111E17",
-    surface: "#19291F",
-    surfaceHover: "#26392A",
-    subtleSurface: "#223327",
-    disabledBackground: "#2B3B2F",
-    border: "#3B5040",
-    sheet: "#203227",
-    inputBackground: "#192D22",
-    textPrimary: "#F0F8EF",
-    textSecondary: "#BBCDBB",
-    placeholderText: "#BBCDBB",
-    primary: "#B7E498",
-    primaryHover: "#9DD07F",
-    secondary: "#B7E498",
-    onPrimary: "#172815",
-    accentSurface: "#2D4329",
-    chart1: "#A6D98B",
-    statement: "#273E28",
-    statementText: "#F5FFF0",
-    statementMuted: "#D1E4C6",
-    statementAccent: "#C5EDA6",
-    statementRule: "#66855D",
-  },
-  "Ocean Blue": {
-    ...THEME_PALETTES.DARK,
-    background: "#0C1A27",
-    surface: "#142638",
-    surfaceHover: "#21384D",
-    subtleSurface: "#1D3145",
-    disabledBackground: "#273B50",
-    border: "#384F66",
-    sheet: "#1B3044",
-    inputBackground: "#182C3F",
-    textPrimary: "#F0F8FF",
-    textSecondary: "#B4CCDE",
-    placeholderText: "#B4CCDE",
-    primary: "#82D8F5",
-    primaryHover: "#67C5E7",
-    secondary: "#82D8F5",
-    onPrimary: "#102B3C",
-    accentSurface: "#1C4055",
-    chart1: "#82D8F5",
-    statement: "#163C56",
-    statementText: "#F4FCFF",
-    statementMuted: "#CDE8F6",
-    statementAccent: "#A4E8FA",
-    statementRule: "#54819C",
-  },
-} satisfies Record<ColorTheme, ITheme>;
-
-export function isColorTheme(value: unknown): value is ColorTheme {
-  return typeof value === "string" && Object.prototype.hasOwnProperty.call(COLOR_THEMES, value);
-}
-
 export function resolvePalette(
   preference: ThemePreference,
   accent: AccentPreference = "Cobalt",
   deviceAppearance?: "light" | "dark" | null,
 ) {
-  if (isColorTheme(preference)) return COLOR_THEMES[preference];
   const dark = preference === "Dark" || (preference === "System" && deviceAppearance === "dark");
   return APPEARANCE_PALETTES[accent][dark ? "DARK" : "LIGHT"];
 }
 
 export const isDarkPalette = (theme: { background: string }) =>
-  theme.background === darkNeutral.background ||
-  theme.background === COLOR_THEMES["Forest Green"].background ||
-  theme.background === COLOR_THEMES["Ocean Blue"].background;
+  theme.background === darkNeutral.background;
 
 export const sheetSurface = (
   theme: { background: string; surface: string; sheet?: string },

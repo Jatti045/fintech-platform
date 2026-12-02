@@ -7,6 +7,7 @@ export type BuddyConnection = {
   email?: string;
   accounts: BuddyAccount[];
   sharing: boolean;
+  preferredModel?: string;
 };
 export type BuddyModel = { id: string; label: string };
 export type BuddyReply = { text: string; truncated: boolean };
@@ -25,6 +26,7 @@ export interface BuddyProvider {
   selectAccount(accountId: string): Promise<BuddyConnection>;
   disconnect(): Promise<{ revoked: boolean }>;
   setSharing(accountId: string, allowed: boolean): Promise<void>;
+  setModel(accountId: string, model: string): Promise<void>;
   models(signal: AbortSignal): Promise<BuddyModel[]>;
   reply(request: BuddyRequest): Promise<BuddyReply>;
 }

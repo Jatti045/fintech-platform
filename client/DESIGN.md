@@ -4,7 +4,7 @@ Fundleaf helps people see where their monthly income went, find individual trans
 
 ## Color and type
 
-Cobalt is the default color scheme. Iris and Fern can be selected under Profile → Appearance. Each scheme has a light and dark version and follows the System, Light, or Dark preference independently. Cherry Blossom, Forest Green, and Ocean Blue each supply a complete palette. Positive income, warning, and danger colors have the same meanings in every theme.
+Profile → Appearance offers System, Light, and Dark previews. System follows the device appearance. Cobalt, Iris, and Fern are independent accent choices with swatches for both appearances. Positive income, warning, and danger colors keep the same meanings.
 
 | Role            | Light     | Dark      |
 | --------------- | --------- | --------- |
@@ -17,7 +17,7 @@ Cobalt is the default color scheme. Iris and Fern can be selected under Profile 
 | Fern accent     | `#146653` | `#93DECA` |
 | Danger          | `#AA3449` | `#FFADB8` |
 
-`constants/ThemePalettes.ts` owns these roles, including the corresponding on-accent, selected, and statement colors. Keep accent color in the spending ribbon, primary actions, and selection. Let neutral surfaces, alignment, and typography distinguish other content. Normal text pairs pass 4.5:1 contrast across the appearance and color-theme palettes.
+`constants/ThemePalettes.ts` owns these roles, including the corresponding on-accent, selected, and statement colors. Keep accent color in the spending ribbon, primary actions, and selection. Let neutral surfaces, alignment, and typography distinguish other content. Normal text pairs pass 4.5:1 contrast across all six appearance and accent combinations.
 
 DM Sans semibold sets the screen headings and large totals. System text supplies labels, reading copy, and controls. Ledgers use tabular digits and right-align amounts. Protect full values at large text sizes and keep source-currency details below the converted amount.
 
@@ -30,7 +30,7 @@ Use 20 dp page gutters, a 4 dp spacing grid, 48 dp touch targets, and hairlines 
 - Transaction search and creation share one row, with filters alongside the ledger. The category picker uses categories from transactions in the selected reporting month. Keep the virtualized list and original-currency references.
 - Budgets and Home use the same totals for spending within set limits and outside them. The Categories section surfaces every overspent category ahead of others. Forms identify the reporting month, and Month setup validates each selected limit before applying the batch.
 - Profile groups appearance and the color scheme separately from reporting currency and bank settings.
-- Finance Buddy keeps the composer below the conversation and above the keyboard. The header opens Profile → Finance Buddy, which contains the summary switch and collapsed privacy, plan, and model details.
+- Finance Buddy keeps the composer below the conversation and above the keyboard. The header opens Profile → Finance Buddy, which has separate account and model sheets, a visible summary switch, and collapsed privacy details. The conversation follows new text only while the reader is near the bottom.
 
 ## Motion
 

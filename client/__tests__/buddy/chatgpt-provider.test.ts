@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
 import { fetch } from "expo/fetch";
+import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { readEncryptedCache, removeEncryptedCacheEntry, writeEncryptedCache } from "@/utils/encryptedStorage";
 import { sessionGeneration } from "@/utils/session";
@@ -53,7 +54,7 @@ const mockRemove = jest.mocked(removeEncryptedCacheEntry);
 const generation = jest.mocked(sessionGeneration);
 const clientId = "oaiapp_fundleaf_test";
 const credentialEntry = "buddy-chatgpt-registration-v1";
-const sharingEntry = "buddy-monthly-summary-sharing-v1";
+const sharingEntry = "buddy-monthly-summary-sharing-v2";
 const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = { ...publicKey.export({ format: "jwk" }), kid: "test-key" };
 let browser: URL;
@@ -272,8 +273,7 @@ it("preserves the refresh token after a 401 and restores the existing connection
   await expect(provider.reply(options())).rejects.toMatchObject({ code: "authorization" });
   expect(JSON.stringify(records.get("fundleaf-a"))).toContain("device-refresh");
   await expect(provider.connection()).resolves.toMatchObject({ status: "reconnect" });
-  mockFetch.mockResolvedValueOnce(json(token()))
-    .mockResolvedValueOnce(json({ models: [{ visibility: "list", slug: "test-model" }] }));
+  mockFetch.mockResolvedValueOnce(json(token()));
   await expect(provider.connect(signal())).resolves.toMatchObject({ status: "connected", sharing: false });
   expect(mockBrowser).toHaveBeenCalledTimes(1);
 });
@@ -399,6 +399,7 @@ it("defaults to off when storage cannot read the preference and retries withdraw
   await provider.setSharing(clientId, true);
   // The encrypted cache reports inaccessible data as missing.
   mockRead.mockImplementationOnce(async (owner, entry) => structuredClone(records.get(owner)?.[entry] ?? null))
+    .mockResolvedValueOnce(null)
     .mockResolvedValueOnce(null);
   await expect(provider.connection()).resolves.toMatchObject({ status: "connected", sharing: false });
 
@@ -414,8 +415,9 @@ it("blocks requests for the running session when neither storage operation can s
   await provider.setSharing(clientId, true);
   mockRemove.mockRejectedValueOnce(new Error("storage unavailable"));
   mockWrite.mockRejectedValueOnce(new Error("storage unavailable"));
+  jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error("storage unavailable"));
   await expect(provider.setSharing(clientId, false)).rejects.toThrow("storage unavailable");
-  await expect(provider.connection()).resolves.toMatchObject({ sharing: false });
+  await expect(createChatGptProvider("fundleaf-a", 1).connection()).resolves.toMatchObject({ sharing: false });
   await expect(provider.reply(options())).rejects.toMatchObject({ code: "sharing_required" });
   expect(mockFetch).toHaveBeenCalledTimes(2);
 
@@ -441,4 +443,86 @@ it("never sends a refresh token to an untrusted discovery endpoint during Fundle
   mockFetch.mockResolvedValueOnce(revocationDiscovery("https://another.example.invalid/api/accounts/oauth/revoke"));
   await expect(revokeBuddyForSessionEnd("fundleaf-a", 1)).resolves.toBe(false);
   expect(mockFetch).toHaveBeenCalledTimes(3);
+});
+
+it("restores a selected model after recreation but only permits a current catalog model", async () => {
+  completeConnection();
+  const provider = createChatGptProvider("fundleaf-a", 1);
+  await provider.connect(signal());
+  await provider.setSharing(clientId, true);
+  mockFetch.mockResolvedValueOnce(json({ models: [
+    { visibility: "list", slug: "test-model" }, { visibility: "list", slug: "other-model" },
+  ] }));
+  await provider.models(signal());
+  await provider.setModel(clientId, "test-model");
+  await expect(provider.setModel(clientId, "unlisted")).rejects.toMatchObject({ code: "model" });
+
+  const reopened = createChatGptProvider("fundleaf-a", 1);
+  await expect(reopened.connection()).resolves.toMatchObject({ preferredModel: "test-model", sharing: true });
+  const { [credentialEntry]: vault } = records.get("fundleaf-a")!;
+  records.set("fundleaf-b", { [credentialEntry]: vault });
+  await expect(createChatGptProvider("fundleaf-b", 1).connection()).resolves.not.toHaveProperty("preferredModel");
+
+  mockFetch.mockResolvedValueOnce(json({}, 503));
+  await expect(reopened.models(signal())).rejects.toMatchObject({ code: "temporary" });
+  await expect(reopened.connection()).resolves.toMatchObject({ preferredModel: "test-model", sharing: true });
+  mockFetch.mockResolvedValueOnce(json({ models: [{ visibility: "list", slug: "other-model" }] }));
+  await reopened.models(signal());
+  await expect(reopened.reply(options())).rejects.toMatchObject({ code: "model" });
+  expect(mockFetch.mock.calls.some(([url]) => url.endsWith("/responses"))).toBe(false);
+
+  mockFetch.mockResolvedValueOnce(revocationDiscovery()).mockResolvedValueOnce(asExpoResponse(new Response()));
+  await reopened.disconnect();
+  completeConnection();
+  await expect(reopened.connect(signal())).resolves.not.toHaveProperty("preferredModel");
+});
+
+it.each(["token refresh", "model discovery"] as const)("cannot dispatch an inference after withdrawal during %s", async stage => {
+  const expires = stage === "token refresh" ? 20 : 3600;
+  mockFetch.mockImplementationOnce(async () => json({ ...token(CHATGPT_PLAN_SCOPE, { expires_in: expires }), id_token: idToken() }))
+    .mockResolvedValueOnce(json({ keys: [jwk] }));
+  const provider = createChatGptProvider("fundleaf-a", 1);
+  await provider.connect(signal());
+  await provider.setSharing(clientId, true);
+  let release!: (value: ReturnType<typeof json>) => void;
+  let entered!: () => void;
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  mockFetch.mockImplementationOnce(() => new Promise(resolve => { release = resolve; entered(); }));
+
+  const rejected = expect(provider.reply(options())).rejects.toBeInstanceOf(BuddyError);
+  await waiting;
+  // A different provider instance must still cancel the existing request.
+  await createChatGptProvider("fundleaf-a", 1).setSharing(clientId, false);
+  release(stage === "token refresh" ? json(token()) : json({ models: [{ visibility: "list", slug: "test-model" }] }));
+  await rejected;
+  expect(mockFetch.mock.calls.some(([url]) => url.endsWith("/responses"))).toBe(false);
+  await expect(createChatGptProvider("fundleaf-a", 1).connection()).resolves.toMatchObject({ sharing: false });
+});
+
+it("aborts the provider transport and drops subsequent stream output when consent is withdrawn", async () => {
+  completeConnection();
+  const provider = createChatGptProvider("fundleaf-a", 1);
+  await provider.connect(signal());
+  await provider.setSharing(clientId, true);
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  let transport!: AbortSignal | null;
+  const body = new ReadableStream<Uint8Array>({ start: controller => { stream = controller; } });
+  const send = (event: object) => stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+  const preview = jest.fn();
+  let entered!: () => void;
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  mockFetch.mockResolvedValueOnce(json({ models: [{ visibility: "list", slug: "test-model" }] }))
+    .mockImplementationOnce(async (_, config) => {
+      transport = config?.signal ?? null;
+      send({ type: "response.output_text.delta", delta: "Partial" });
+      return asExpoResponse(new Response(body));
+    });
+  preview.mockImplementationOnce(entered);
+  const result = expect(provider.reply({ ...options(), onPreview: preview })).rejects.toMatchObject({ code: "cancelled" });
+  await waiting;
+  await provider.setSharing(clientId, false);
+  expect(transport?.aborted).toBe(true);
+  expect(() => send({ type: "response.output_text.delta", delta: "Late" })).toThrow();
+  await result;
+  expect(preview).toHaveBeenCalledTimes(1);
 });

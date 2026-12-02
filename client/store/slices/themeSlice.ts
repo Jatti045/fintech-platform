@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import { isColorTheme, resolvePalette, THEME_PALETTES } from "@/constants/ThemePalettes";
+import { resolvePalette, THEME_PALETTES } from "@/constants/ThemePalettes";
 import type {
   AccentPreference,
   IThemeState,
@@ -9,7 +9,7 @@ import type {
 import { logger } from "@/utils/logger";
 
 export const normalizeThemePreference = (value: unknown): ThemePreference =>
-  value === "Light" || value === "Dark" || isColorTheme(value) ? value : "System";
+  value === "Light" || value === "Dark" ? value : "System";
 
 const initialState: IThemeState = {
   selectedTheme: "System",
@@ -24,7 +24,9 @@ export const loadThemeFromStorage = createAsyncThunk(
       const preference = normalizeThemePreference(storedTheme);
       if (storedTheme !== null && storedTheme !== preference) {
         // Persist the migration once so removed preferences cannot reappear.
-        await AsyncStorage.setItem("selectedTheme", preference);
+        await AsyncStorage.setItem("selectedTheme", preference).catch(() => {
+          logger.warn("themeSlice", "Could not save the appearance migration");
+        });
       }
       return preference;
     } catch (error) {

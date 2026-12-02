@@ -2,9 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { configureStore } from "@reduxjs/toolkit";
 import {
   APPEARANCE_PALETTES,
-  COLOR_THEMES,
   THEME_PALETTES,
-  isDarkPalette,
   sheetSurface,
 } from "@/constants/ThemePalettes";
 import { THEME_OPTIONS } from "@/utils/profile/profileService";
@@ -20,25 +18,17 @@ jest.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: jest.fn(),
 }));
 
-it("supports System, Light, Dark, and three full color themes", () => {
+it("supports exactly System, Light, and Dark", () => {
   expect(Object.keys(THEME_PALETTES).sort()).toEqual(["DARK", "LIGHT"]);
   expect(THEME_OPTIONS.map((option) => option.name)).toEqual([
     "System",
     "Light",
     "Dark",
-    "Cherry Blossom",
-    "Forest Green",
-    "Ocean Blue",
   ]);
   for (const name of ["Light", "Dark"] as const) {
     expect(reducer(undefined, setTheme(name)).THEME).toEqual(
       THEME_PALETTES[name === "Dark" ? "DARK" : "LIGHT"],
     );
-  }
-  for (const [name, palette] of Object.entries(COLOR_THEMES)) {
-    expect(reducer(undefined, setTheme(name)).THEME).toEqual(palette);
-    expect(isDarkPalette(palette)).toBe(name !== "Cherry Blossom");
-    expect(sheetSurface(palette)).toBe(palette.sheet);
   }
 });
 
@@ -73,14 +63,18 @@ it("persists the accent independently of matching the system appearance", async 
   );
 });
 
-it.each(["Ember", "Aurora"])(
+it.each(["Ember", "Aurora", "Cherry Blossom", "Forest Green", "Ocean Blue"])(
   "migrates saved %s to System and persists the migration",
   async (legacy) => {
     await AsyncStorage.setItem("selectedTheme", legacy);
+    await AsyncStorage.setItem("selectedAccent", "Fern");
     const store = configureStore({ reducer: { theme: reducer } });
     await store.dispatch(loadThemeFromStorage());
     expect(store.getState().theme.selectedTheme).toBe("System");
     expect(await AsyncStorage.getItem("selectedTheme")).toBe("System");
+    await store.dispatch(loadThemeFromStorage());
+    await store.dispatch(loadAccentFromStorage());
+    expect(store.getState().theme.selectedAccent).toBe("Fern");
   },
 );
 

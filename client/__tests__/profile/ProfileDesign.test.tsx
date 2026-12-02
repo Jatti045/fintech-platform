@@ -63,7 +63,7 @@ it.each(["Light", "Dark"])(
     act(() => tree.unmount());
   },
 );
-it("offers the system appearances and all three color themes", () => {
+it("offers exactly three appearance choices", () => {
   const select = jest.fn();
   const tree = mount(
     <ThemeSwitcher
@@ -72,10 +72,10 @@ it("offers the system appearances and all three color themes", () => {
       onThemeSelect={select}
     />,
   );
-  expect(button(tree, "System theme").props.accessibilityState.selected).toBe(
+  expect(button(tree, "System theme").props.accessibilityState.checked).toBe(
     true,
   );
-  const options = ["Light", "Dark", "Cherry Blossom", "Forest Green", "Ocean Blue"];
+  const options = ["Light", "Dark"];
   for (const name of [...options, "System"]) {
     act(() => button(tree, `${name} theme`).props.onPress());
   }

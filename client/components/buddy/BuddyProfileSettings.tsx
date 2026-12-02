@@ -5,202 +5,212 @@ import BrandButton from "@/components/brand/BrandButton";
 import FundleafLoader from "@/components/brand/FundleafLoader";
 import ThemedSwitch from "@/components/global/ThemedSwitch";
 import ProfileSectionHeader from "@/components/profile/ProfileSectionHeader";
+import FundleafSheet from "@/components/sheets/FundleafSheet";
 import { BRAND, TYPE } from "@/constants/ThemePalettes";
 import { useBuddySession } from "@/features/buddy/BuddySession";
 import { CHATGPT_USAGE_URL, OPENAI_PRIVACY_URL } from "@/features/buddy/config";
 import { useTheme } from "@/hooks/useRedux";
 import { BuddyAction, BuddyFeedback, useBuddyLinks } from "./BuddyFeedback";
 
-type Section = "privacy" | "plan" | "model";
+type Icon = React.ComponentProps<typeof Feather>["name"];
+const STATUS = {
+  connected: "Connected",
+  disconnected: "Not connected",
+  plan_required: "Permission needed",
+  reconnect: "Reconnect required",
+  ineligible: "Check eligibility",
+} as const;
 
-function DisclosureRow({ title, icon, value, expanded, onPress }: {
+function SettingRow({ title, icon, detail, expanded, onPress, trailing }: {
   title: string;
-  icon: React.ComponentProps<typeof Feather>["name"];
-  value?: string;
-  expanded: boolean;
-  onPress: () => void;
+  icon: Icon;
+  detail?: string;
+  expanded?: boolean;
+  onPress?: () => void;
+  trailing?: React.ReactNode;
 }) {
   const { THEME } = useTheme();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title}
-      accessibilityHint={value} accessibilityState={{ expanded }} onPress={onPress}
+  const contents = (
+    <>
+      <Feather name={icon} size={18} color={THEME.textSecondary} accessible={false} />
+      <View style={styles.copy}>
+        <Text style={[TYPE.label, { color: THEME.textPrimary }]}>{title}</Text>
+        {detail && <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>{detail}</Text>}
+      </View>
+      {trailing}
+      {onPress && <Feather name={expanded === undefined ? "chevron-right" : expanded ? "chevron-up" : "chevron-down"}
+        size={17} color={THEME.textSecondary} accessible={false} />}
+    </>
+  );
+  return onPress ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail}
+      accessibilityState={expanded === undefined ? undefined : { expanded }} onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: THEME.surfaceHover }]}>
-      <Feather name={icon} size={17} color={THEME.primary} accessible={false} />
-      <Text style={[TYPE.label, styles.grow, { color: THEME.textPrimary }]}>{title}</Text>
-      {value && <Text style={[TYPE.caption, styles.value, { color: THEME.textSecondary }]}>{value}</Text>}
-      <Feather name={expanded ? "chevron-up" : "chevron-down"} size={16} color={THEME.textSecondary} accessible={false} />
+      {contents}
     </Pressable>
+  ) : <View style={styles.row}>{contents}</View>;
+}
+
+type Buddy = NonNullable<ReturnType<typeof useBuddySession>>;
+
+function AccountControls({ buddy, openLink }: { buddy: Buddy; openLink: (url: string) => void }) {
+  const { THEME } = useTheme();
+  const { connection, actions, operation } = buddy;
+  const connected = connection?.status === "connected";
+  return (
+    <View style={styles.details}>
+      {connection?.email && (
+        <Text selectable style={[TYPE.body, { color: THEME.textPrimary }]}>{connection.email}</Text>
+      )}
+      {!connected && (connection ? (
+        <BrandButton label={connection.status === "disconnected" ? "Continue with ChatGPT" : "Restore ChatGPT connection"}
+          disabled={!actions.connect} loading={operation === "connecting"} loadingLabel="Waiting for ChatGPT…"
+          onPress={() => void buddy.connect()} />
+      ) : operation === "loading" ? (
+        <FundleafLoader color={THEME.primary} accessibilityLabel="Checking ChatGPT connection" />
+      ) : <BuddyAction label="Retry connection check" disabled={!actions.retryConnection} onPress={() => void buddy.reload()} />)}
+      {!!connection?.accounts.length && (
+        <>
+          {connection.accounts.length > 1 && <Text style={[TYPE.label, { color: THEME.textPrimary }]}>Switch account</Text>}
+          {connection.accounts.length > 1 && connection.accounts.map((account, index) => (
+            <BuddyAction key={account.id} label={`${account.email ?? "ChatGPT account"} · Connection ${index + 1}`}
+              disabled={!actions.switchAccount || account.id === connection.accountId}
+              onPress={() => void buddy.selectAccount(account.id)} />
+          ))}
+          <BuddyAction label="Add ChatGPT account" disabled={!actions.connect} onPress={() => void buddy.connect(true)} />
+          <BuddyAction label="Manage ChatGPT usage" link onPress={() => openLink(CHATGPT_USAGE_URL)} />
+          {connection.status !== "disconnected" && (
+            <BuddyAction label="Disconnect" disabled={!actions.disconnect} onPress={() => void buddy.disconnect()} />
+          )}
+        </>
+      )}
+      {operation === "connecting" && <BuddyAction label="Cancel connection" onPress={buddy.cancel} />}
+    </View>
   );
 }
 
-const PLAN_STATUS = {
-  connected: "Connected",
-  disconnected: "Connect",
-  plan_required: "Permission needed",
-  reconnect: "Reconnect",
-  ineligible: "Check eligibility",
-} as const;
+function ModelControls({ buddy }: { buddy: Buddy }) {
+  const { THEME } = useTheme();
+  if (buddy.connection?.status !== "connected") {
+    return <Text style={[TYPE.body, { color: THEME.textSecondary }]}>Connect ChatGPT to see available models.</Text>;
+  }
+  if (buddy.operation === "models") {
+    return <FundleafLoader color={THEME.primary} accessibilityLabel="Checking available models" />;
+  }
+  return (
+    <View style={styles.details}>
+      {buddy.models.map(option => {
+        const checked = option.id === buddy.model;
+        return (
+          <Pressable key={option.id} accessibilityRole="radio" accessibilityLabel={option.label}
+            accessibilityState={{ checked, disabled: !buddy.actions.selectModel }} disabled={!buddy.actions.selectModel}
+            onPress={() => void buddy.setModel(option.id)}
+            style={({ pressed }) => [styles.model, { backgroundColor: checked || pressed ? THEME.accentSurface : THEME.subtleSurface }]}>
+            <Text style={[TYPE.body, styles.copy, { color: THEME.textPrimary }]}>{option.label}</Text>
+            {checked && <Feather name="check" size={17} color={THEME.primary} accessible={false} />}
+          </Pressable>
+        );
+      })}
+      {!buddy.models.length && (
+        <Text style={[TYPE.body, { color: THEME.textSecondary }]}>No models are available. Refresh to check again.</Text>
+      )}
+      <BuddyAction label="Refresh models" disabled={!buddy.actions.refreshModels} onPress={() => void buddy.refreshModels()} />
+    </View>
+  );
+}
 
 export default function BuddyProfileSettings() {
   const { THEME } = useTheme();
   const buddy = useBuddySession();
   const links = useBuddyLinks();
-  const [section, setSection] = useState<Section | null>(null);
+  const [privacy, setPrivacy] = useState(false);
+  const [sheet, setSheet] = useState<"account" | "model" | null>(null);
+  const closeSheet = () => setSheet(null);
 
-  function toggle(next: Section) {
-    setSection(current => current === next ? null : next);
-  }
+  if (!buddy) return (
+    <View style={styles.container}>
+      <ProfileSectionHeader title="Finance Buddy" />
+      <Text style={[TYPE.body, { color: THEME.textSecondary }]}>Use a native Fundleaf build to connect ChatGPT.</Text>
+    </View>
+  );
 
-  const status = buddy?.connection?.status;
-  const connected = status === "connected";
-  const busy = buddy?.operation !== null || buddy?.sharingPending;
-  const model = buddy?.models.find(({ id }) => id === buddy.model);
-  const loadingModels = buddy?.operation === "models" || buddy?.operation === "loading" || buddy?.operation === "connecting";
+  const status = buddy.connection?.status;
+  const checkingConnection = buddy.operation === "loading";
+  const modelLabel = buddy.models.find(({ id }) => id === buddy.model)?.label;
   const divider = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: THEME.border };
-
   return (
     <View style={styles.container}>
       <ProfileSectionHeader title="Finance Buddy" />
-      {!buddy ? (
-        <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
-          Use the latest Fundleaf Android or iOS build to connect ChatGPT.
-        </Text>
-      ) : (
-        <>
-          <View style={[styles.panel, { backgroundColor: THEME.surface }]}>
-            <View style={styles.row}>
-              <Feather name="shield" size={17} color={THEME.primary} accessible={false} />
-              <Text style={[TYPE.label, styles.grow, { color: THEME.textPrimary }]}>Share summary</Text>
-              {buddy.operation === "loading" ? <FundleafLoader color={THEME.primary} size="small" /> : (
-                <ThemedSwitch accessibilityLabel="Share summary"
-                  accessibilityHint="Send the current month’s financial summary to ChatGPT with your questions."
-                  value={buddy.sharing}
-                  disabled={!buddy.canChangeSharing}
-                  onValueChange={value => void buddy.setSharing(value)} />
+      <View style={[styles.panel, { backgroundColor: THEME.surface, borderColor: THEME.border }]}>
+        <SettingRow title="ChatGPT account" icon="user" onPress={() => setSheet("account")}
+          detail={checkingConnection ? "Checking connection…" : status === "connected" && buddy.connection?.email
+            ? `Connected · ${buddy.connection.email}` : status ? STATUS[status] : "Connection unavailable"} />
+        <View style={divider}>
+          <SettingRow title="AI model" icon="cpu" onPress={() => setSheet("model")}
+            detail={buddy.operation === "models" ? "Checking models…" : modelLabel
+              ?? (status === "connected" ? buddy.models.length ? "Choose a model" : "Models unavailable" : "ChatGPT connection required")} />
+        </View>
+        <View style={divider}>
+          <SettingRow title="Share monthly summary" icon="shield"
+            detail={buddy.sharingPending ? "Saving…" : status === "connected" ? "Included when you send a question" : "ChatGPT connection required"}
+            trailing={checkingConnection ? <FundleafLoader color={THEME.primary} size="small" /> : (
+              <ThemedSwitch accessibilityLabel="Share monthly summary"
+                accessibilityHint="Include the current month’s financial summary when sending a question."
+                value={buddy.sharing} disabled={!buddy.actions.changeSharing}
+                onValueChange={value => void buddy.setSharing(value)} />
+            )} />
+          {buddy.sharingSaveError && (
+            <View style={styles.inline}>
+              <Text accessibilityRole="alert" style={[TYPE.caption, { color: THEME.danger }]}>
+                {buddy.sharingSaveError === "disable"
+                  ? "Your opt-out couldn’t be saved. Sharing is blocked for now, but your previous setting may return after a restart."
+                  : "Sharing stayed off because your choice couldn’t be saved. Try again."}
+              </Text>
+              {buddy.sharingSaveError === "disable" && (
+                <BuddyAction label="Retry saving sharing off" disabled={!buddy.actions.retryWithdrawal}
+                  onPress={() => void buddy.setSharing(false)} />
               )}
             </View>
-            {buddy.sharingSaveError && (
-              <View style={styles.details}>
-                <Text accessibilityRole="alert" style={[TYPE.caption, { color: THEME.danger }]}>
-                  {buddy.sharingSaveError === "disable"
-                    ? "Sharing is off for this session. Fundleaf couldn’t save the change to this device."
-                    : "Fundleaf couldn’t turn on sharing. Please try again."}
-                </Text>
-                {buddy.sharingSaveError === "disable" && (
-                  <BuddyAction label="Retry saving sharing off" disabled={!connected || busy}
-                    onPress={() => void buddy.setSharing(false)} />
-                )}
-              </View>
-            )}
-            <DisclosureRow title="Privacy" icon="info" expanded={section === "privacy"} onPress={() => toggle("privacy")} />
-            {section === "privacy" && (
-              <View style={styles.details}>
-                <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
-                  When you send a question, OpenAI receives your recent chat and this month’s income, spending,
-                  category names, and budget totals. Leave account numbers and other private details out of questions.
-                </Text>
-                <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
-                  Your choice is saved on this device for the current ChatGPT connection.
-                </Text>
-                <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
-                  Turning off sharing stops the current reply and clears this chat in Fundleaf.
-                  OpenAI may already have received the request.
-                </Text>
-                <BuddyAction label="OpenAI privacy policy" link onPress={() => links.openLink(OPENAI_PRIVACY_URL)} />
-              </View>
-            )}
-
-            <View style={divider}>
-              <DisclosureRow title="ChatGPT plan" icon="user" value={status ? PLAN_STATUS[status] : undefined}
-                expanded={section === "plan"} onPress={() => toggle("plan")} />
-              {section === "plan" && (
-                <View style={styles.details}>
-                  {buddy.connection?.email && (
-                    <Text selectable style={[TYPE.caption, { color: THEME.textSecondary }]}>{buddy.connection.email}</Text>
-                  )}
-                  {connected ? (
-                    <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
-                      Buddy replies use your connected ChatGPT plan.
-                    </Text>
-                  ) : status ? (
-                    <BrandButton label={status === "reconnect" || status === "ineligible"
-                      ? "Restore ChatGPT connection" : "Continue with ChatGPT"}
-                      loading={buddy.operation === "connecting"} loadingLabel="Waiting for ChatGPT…"
-                      disabled={busy} onPress={() => void buddy.connect()} />
-                  ) : busy ? (
-                    <FundleafLoader color={THEME.primary} />
-                  ) : (
-                    <BuddyAction label="Retry connection check" onPress={() => void buddy.reload()} />
-                  )}
-                  {(buddy.connection?.accounts.length ?? 0) > 0 && (
-                    <>
-                      <Text style={[TYPE.label, { color: THEME.textPrimary }]}>Switch account</Text>
-                      {buddy.connection?.accounts.map((account, index) => (
-                        <BuddyAction key={account.id} label={`${account.email ?? "ChatGPT account"} · Connection ${index + 1}`}
-                          disabled={busy || account.id === buddy.connection?.accountId}
-                          onPress={() => void buddy.selectAccount(account.id)} />
-                      ))}
-                      <BuddyAction label="Add ChatGPT account" disabled={busy} onPress={() => void buddy.connect(true)} />
-                      <View style={styles.actions}>
-                        <BuddyAction label="Manage usage" link onPress={() => links.openLink(CHATGPT_USAGE_URL)} />
-                        {status !== "disconnected" && (
-                          <BuddyAction label="Disconnect" disabled={busy} onPress={() => void buddy.disconnect()} />
-                        )}
-                      </View>
-                    </>
-                  )}
-                  {buddy.operation === "connecting" && <BuddyAction label="Cancel connection" onPress={buddy.cancel} />}
-                </View>
-              )}
-            </View>
-
-            {connected && (
-              <View style={divider}>
-                <DisclosureRow title="ChatGPT model" icon="cpu" value={loadingModels ? "Loading…" : model?.label ?? "Choose model"}
-                  expanded={section === "model"} onPress={() => toggle("model")} />
-                {section === "model" && (
-                  <View style={styles.details} accessibilityRole="radiogroup">
-                    {buddy.models.map(option => {
-                      const selected = option.id === buddy.model;
-                      return (
-                        <Pressable key={option.id} accessibilityRole="radio" accessibilityLabel={option.label}
-                          accessibilityState={{ checked: selected, disabled: busy }} disabled={busy}
-                          onPress={() => { buddy.setModel(option.id); setSection(null); }}
-                          style={({ pressed }) => [styles.model, {
-                            backgroundColor: selected || pressed ? THEME.accentSurface : THEME.subtleSurface,
-                          }]}>
-                          <Text style={[TYPE.body, styles.grow, { color: THEME.textPrimary }]}>{option.label}</Text>
-                          {selected && <Feather name="check" size={17} color={THEME.primary} accessible={false} />}
-                        </Pressable>
-                      );
-                    })}
-                    {!loadingModels && buddy.models.length === 0 && (
-                      <Text style={[TYPE.body, { color: THEME.textSecondary }]}>No models available. Try refreshing.</Text>
-                    )}
-                    <BuddyAction label="Refresh models" disabled={busy} onPress={() => void buddy.refreshModels()} />
-                  </View>
-                )}
-              </View>
-            )}
-          </View>
-          <BuddyFeedback buddy={buddy} {...links} />
-        </>
-      )}
+          )}
+        </View>
+        <View style={divider}>
+          <SettingRow title="Privacy and data sharing" icon="lock" expanded={privacy} onPress={() => setPrivacy(value => !value)} />
+          {privacy && <View style={styles.inline}>
+            <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
+              When you send a question, ChatGPT receives your recent chat and this month’s income, spending, category names,
+              and budget totals. Keep account numbers and other private details out of questions.
+            </Text>
+            <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
+              Fundleaf saves your choice on this device for this connection. Turning sharing off stops the current reply
+              and clears the chat. ChatGPT may already have received the request.
+            </Text>
+            <BuddyAction label="OpenAI privacy policy" link onPress={() => links.openLink(OPENAI_PRIVACY_URL)} />
+          </View>}
+        </View>
+      </View>
+      {!sheet && <BuddyFeedback buddy={buddy} {...links} />}
+      <FundleafSheet visible={sheet === "account"} onDismiss={closeSheet} title="Manage ChatGPT account">
+        <AccountControls buddy={buddy} openLink={links.openLink} />
+        <BuddyFeedback buddy={buddy} {...links} />
+      </FundleafSheet>
+      <FundleafSheet visible={sheet === "model"} onDismiss={closeSheet} title="Choose an AI model">
+        <ModelControls buddy={buddy} />
+        <BuddyFeedback buddy={buddy} {...links} />
+      </FundleafSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { gap: BRAND.spacing.sm },
-  panel: { borderRadius: BRAND.radius.card, overflow: "hidden", paddingVertical: BRAND.spacing.xs },
-  grow: { flex: 1 },
-  value: { flexShrink: 1, maxWidth: "50%", textAlign: "right" },
+  panel: { borderRadius: BRAND.radius.card, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  copy: { flex: 1, minWidth: 0, gap: BRAND.spacing.xs },
   row: {
     minHeight: BRAND.touchTarget, flexDirection: "row", alignItems: "center",
-    gap: BRAND.spacing.sm, paddingHorizontal: BRAND.spacing.md,
+    gap: BRAND.spacing.md, paddingHorizontal: BRAND.spacing.md, paddingVertical: BRAND.spacing.sm,
   },
-  details: { gap: BRAND.spacing.sm, paddingHorizontal: BRAND.spacing.md, paddingBottom: BRAND.spacing.sm },
-  actions: { flexDirection: "row", flexWrap: "wrap", columnGap: BRAND.spacing.lg },
+  details: { gap: BRAND.spacing.sm },
+  inline: { paddingHorizontal: BRAND.spacing.md, paddingBottom: BRAND.spacing.sm, gap: BRAND.spacing.xs },
   model: {
     minHeight: BRAND.touchTarget, paddingHorizontal: BRAND.spacing.md, paddingVertical: BRAND.spacing.sm,
     borderRadius: BRAND.radius.input, flexDirection: "row", alignItems: "center", gap: BRAND.spacing.sm,

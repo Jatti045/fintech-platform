@@ -1,6 +1,6 @@
 import FundleafLoader from "@/components/brand/FundleafLoader";
 import Constants from "expo-constants";
-import { BRAND, TYPE, isColorTheme, resolvePalette } from "@/constants/ThemePalettes";
+import { BRAND, TYPE, resolvePalette } from "@/constants/ThemePalettes";
 import ScreenHeading from "@/components/global/ScreenHeading";
 import React, { useEffect, useRef, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
@@ -163,7 +163,7 @@ export default function ProfileScreen() {
               selectedTheme={selectedTheme}
               onThemeSelect={selectAppearance}
             />
-            {!isColorTheme(selectedTheme) && <AccentPicker />}
+            <AccentPicker />
           </View>
 
           <ProfileSectionHeader title="Reporting" />
