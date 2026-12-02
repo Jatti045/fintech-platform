@@ -36,7 +36,7 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.budgee.finance",
-      "versionCode": 82,
+      "versionCode": 83,
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "INTERNET",
