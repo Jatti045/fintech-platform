@@ -9,6 +9,7 @@ import { loadUserFromStorage, loginUser, selectIsAuthenticated } from "@/store/s
 import { establishSession, invalidateSession, getSessionIdentity, sessionGeneration, withSessionGeneration } from "@/utils/session";
 import { readEncryptedCache } from "@/utils/encryptedStorage";
 import { FINANCIAL_CACHE_KEY, writeEncryptedCache } from "@/utils/encryptedStorage";
+import { readBuddySharing, saveBuddySharing, saveBuddyVault, type BuddyRegistration } from "@/features/buddy/credentials";
 
 const user = { id: "user-A", email: "a@example.com" };
 let token: string | null;
@@ -90,6 +91,34 @@ test("switching accounts destroys A's snapshots before B can hydrate", async () 
   expect(await readEncryptedCache(user.id, "budget")).toBeNull();
   expect(await readEncryptedCache(other.id, "profile")).toEqual(other);
   expect((await getSessionIdentity())?.userId).toBe(other.id);
+});
+
+test.each(["logout", "deletion"] as const)("%s removes the persisted Finance Buddy preference", async action => {
+  await authenticate("A");
+  const generation = sessionGeneration();
+  const account: BuddyRegistration = {
+    clientId: "chatgpt-client", subject: "verified-chatgpt-subject", status: "connected",
+    tokens: { access: "test-token", expiresAt: Date.now() + 60_000, refreshAfter: 0 },
+  };
+  await saveBuddyVault(user.id, generation, { accounts: [account], selected: account.clientId });
+  await saveBuddySharing(user.id, generation, account.clientId, true);
+  expect(await readBuddySharing(user.id, generation, account)).toBe(true);
+  const keys = await AsyncStorage.getAllKeys();
+  const consentKey = keys.find(key => key.endsWith(":buddy-monthly-summary-sharing-v1"))!;
+  expect(await AsyncStorage.getItem(consentKey)).not.toContain(account.subject);
+
+  const previous = apiClient.defaults.adapter;
+  apiClient.defaults.adapter = async config => ({ status: 200, statusText: "OK", headers: {}, config, data: { success: true } });
+  try {
+    if (action === "logout") await userAPI.logout();
+    else await userAPI.deleteAccount(user.id);
+    expect(await AsyncStorage.getItem(consentKey)).toBeNull();
+    await expect(saveBuddySharing(user.id, generation, account.clientId, true)).rejects.toMatchObject({ code: "cancelled" });
+    await authenticate("A-again");
+    expect(await readBuddySharing(user.id, sessionGeneration(), account)).toBe(false);
+  } finally {
+    apiClient.defaults.adapter = previous;
+  }
 });
 
 test("a successful password change clears the protected cache and session", async () => {

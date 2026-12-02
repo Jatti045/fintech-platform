@@ -6,10 +6,12 @@ export type BuddyConnection = {
   accountId?: string;
   email?: string;
   accounts: BuddyAccount[];
+  sharing: boolean;
 };
 export type BuddyModel = { id: string; label: string };
 export type BuddyReply = { text: string; truncated: boolean };
 export type BuddyRequest = {
+  accountId: string;
   model: string;
   messages: BuddyMessage[];
   context: string;
@@ -22,6 +24,7 @@ export interface BuddyProvider {
   connect(signal: AbortSignal, addAccount?: boolean): Promise<BuddyConnection>;
   selectAccount(accountId: string): Promise<BuddyConnection>;
   disconnect(): Promise<{ revoked: boolean }>;
+  setSharing(accountId: string, allowed: boolean): Promise<void>;
   models(signal: AbortSignal): Promise<BuddyModel[]>;
   reply(request: BuddyRequest): Promise<BuddyReply>;
 }
@@ -32,7 +35,7 @@ export const MAX_MESSAGES = 7;
 
 export class BuddyError extends Error {
   constructor(readonly code: "cancelled" | "connect" | "authorization" | "plan" | "policy" | "limit"
-    | "busy" | "temporary" | "response" | "disabled" | "model" | "models_unavailable" | "models_empty",
+    | "busy" | "temporary" | "response" | "disabled" | "model" | "models_unavailable" | "models_empty" | "sharing_required",
     readonly diagnostic?: { status: number; requestId?: string },
   ) {
     super(code);

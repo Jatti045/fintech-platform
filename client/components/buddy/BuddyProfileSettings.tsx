@@ -53,7 +53,7 @@ export default function BuddyProfileSettings() {
 
   const status = buddy?.connection?.status;
   const connected = status === "connected";
-  const busy = buddy?.operation !== null;
+  const busy = buddy?.operation !== null || buddy?.sharingPending;
   const model = buddy?.models.find(({ id }) => id === buddy.model);
   const loadingModels = buddy?.operation === "models" || buddy?.operation === "loading" || buddy?.operation === "connecting";
   const divider = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: THEME.border };
@@ -71,16 +71,36 @@ export default function BuddyProfileSettings() {
             <View style={styles.row}>
               <Feather name="shield" size={17} color={THEME.primary} accessible={false} />
               <Text style={[TYPE.label, styles.grow, { color: THEME.textPrimary }]}>Share summary</Text>
-              <ThemedSwitch accessibilityLabel="Share summary"
-                accessibilityHint="Send this month’s financial summary to ChatGPT with your questions."
-                value={buddy.sharing} disabled={!connected || (busy && !buddy.sharing)} onValueChange={buddy.setSharing} />
+              {buddy.operation === "loading" ? <FundleafLoader color={THEME.primary} size="small" /> : (
+                <ThemedSwitch accessibilityLabel="Share summary"
+                  accessibilityHint="Send the current month’s financial summary to ChatGPT with your questions."
+                  value={buddy.sharing}
+                  disabled={!buddy.canChangeSharing}
+                  onValueChange={value => void buddy.setSharing(value)} />
+              )}
             </View>
+            {buddy.sharingSaveError && (
+              <View style={styles.details}>
+                <Text accessibilityRole="alert" style={[TYPE.caption, { color: THEME.danger }]}>
+                  {buddy.sharingSaveError === "disable"
+                    ? "Sharing is off for this session. Fundleaf couldn’t save the change to this device."
+                    : "Fundleaf couldn’t turn on sharing. Please try again."}
+                </Text>
+                {buddy.sharingSaveError === "disable" && (
+                  <BuddyAction label="Retry saving sharing off" disabled={!connected || busy}
+                    onPress={() => void buddy.setSharing(false)} />
+                )}
+              </View>
+            )}
             <DisclosureRow title="Privacy" icon="info" expanded={section === "privacy"} onPress={() => toggle("privacy")} />
             {section === "privacy" && (
               <View style={styles.details}>
                 <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
                   When you send a question, OpenAI receives your recent chat and this month’s income, spending,
                   category names, and budget totals. Leave account numbers and other private details out of questions.
+                </Text>
+                <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
+                  Your choice is saved on this device for the current ChatGPT connection.
                 </Text>
                 <Text style={[TYPE.body, { color: THEME.textSecondary }]}>
                   Turning off sharing stops the current reply and clears this chat in Fundleaf.

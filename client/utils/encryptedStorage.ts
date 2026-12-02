@@ -93,6 +93,10 @@ export function readEncryptedCache<T>(owner: string, entry: string): Promise<T |
   });
 }
 
+export function removeEncryptedCacheEntry(owner: string, entry: string): Promise<void> {
+  return serialize(() => AsyncStorage.removeItem(storageKey(owner, entry)));
+}
+
 export function clearEncryptedCache(): Promise<void> {
   return serialize(async () => {
     // Destroy the key even when storage cleanup fails.

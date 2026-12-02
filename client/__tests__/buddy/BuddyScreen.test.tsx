@@ -13,7 +13,7 @@ let enabled = true;
 const fetchReport = jest.fn();
 const provider: jest.Mocked<BuddyProvider> = {
   connection: jest.fn(), connect: jest.fn(), selectAccount: jest.fn(),
-  disconnect: jest.fn(), models: jest.fn(), reply: jest.fn(),
+  disconnect: jest.fn(), models: jest.fn(), reply: jest.fn(), setSharing: jest.fn(),
 };
 
 jest.mock("react-native", () => ({
@@ -50,7 +50,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   enabled = true;
   provider.connection.mockResolvedValue({ status: "connected", accountId: "one", email: "buddy@example.com",
-    accounts: [{ id: "one", status: "connected", email: "buddy@example.com" }] });
+    accounts: [{ id: "one", status: "connected", email: "buddy@example.com" }], sharing: false });
+  provider.setSharing.mockResolvedValue(undefined);
   provider.models.mockResolvedValue([{ id: "first", label: "First" }, { id: "second", label: "Second" }]);
   const period = currentBuddyMonth();
   fetchReport.mockReturnValue({ unwrap: async () => ({
@@ -84,7 +85,7 @@ it("shares a draft, consent, and model across tabs and supports withdrawal durin
   expect(router.navigate).toHaveBeenCalledWith({ pathname: "/(tabs)/profile", params: { section: "finance-buddy" } });
   expect(byLabel("Share summary")).toBeUndefined();
   act(() => tree.update(renderTab("profile")));
-  act(() => byLabel("Share summary").props.onValueChange(true));
+  await act(async () => { byLabel("Share summary").props.onValueChange(true); });
   act(() => byLabel("ChatGPT model").props.onPress());
   act(() => byLabel("Second").props.onPress());
   act(() => tree.update(renderTab("buddy")));
@@ -95,7 +96,7 @@ it("shares a draft, consent, and model across tabs and supports withdrawal durin
   expect(provider.reply).toHaveBeenCalledWith(expect.objectContaining({ model: "second" }));
   act(() => tree.update(renderTab("profile")));
   expect(byLabel("Share summary").props.disabled).toBe(false);
-  act(() => byLabel("Share summary").props.onValueChange(false));
+  await act(async () => { byLabel("Share summary").props.onValueChange(false); });
   act(() => tree.update(renderTab("buddy")));
   expect(JSON.stringify(tree.toJSON())).not.toContain("Provisional answer");
   await act(async () => { complete(); });
@@ -122,6 +123,20 @@ it("starts Profile details collapsed and refreshes the model choices from Profil
   await act(async () => { byLabel("Refresh models").props.onPress(); });
   expect(byLabel("New model").props.accessibilityState.checked).toBe(true);
   expect(byLabel("Refresh models").props.disabled).toBe(false);
+});
+
+it("waits for restoration before showing the sharing switch on app launch", async () => {
+  let restore!: (value: Awaited<ReturnType<BuddyProvider["connection"]>>) => void;
+  provider.connection.mockImplementationOnce(() => new Promise(resolve => { restore = resolve; }));
+  await act(async () => { tree = renderer.create(renderTab("profile")); });
+  expect(byLabel("Share summary")).toBeUndefined();
+
+  await act(async () => {
+    restore({ status: "connected", accountId: "one", accounts: [], sharing: true });
+  });
+  expect(byLabel("Share summary").props.value).toBe(true);
+  expect(byLabel("Share summary").props.disabled).toBe(false);
+  expect(provider.setSharing).not.toHaveBeenCalled();
 });
 
 it.each(["android", "ios"] as const)("avoids the %s keyboard with the composer outside the message scroll", async os => {

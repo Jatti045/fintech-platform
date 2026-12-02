@@ -22,7 +22,8 @@ import { BuddyError, MAX_MESSAGES, type BuddyConnection, type BuddyModel, type B
 import { requireBuddyAvailability } from "./availability";
 import { form, readJson, revokeChatGptGrants, withTimeout } from "./chatgpt-http";
 import {
-  readBuddyVault, requireBuddySession, runBuddyOperation, saveBuddyVault, selectedBuddyAccount,
+  readBuddySharing, readBuddyVault, requireBuddySession, runBuddyOperation,
+  saveBuddySharing, saveBuddyVault, selectedBuddyAccount,
   type BuddyRegistration, type BuddyTokens, type BuddyVault,
 } from "./credentials";
 
@@ -65,16 +66,6 @@ function tokensFrom(token: TokenResponse): BuddyTokens {
     refresh: typeof token.refresh_token === "string" && token.refresh_token ? token.refresh_token : undefined,
     expiresAt: Date.now() + token.expires_in * 1_000,
     refreshAfter: typeof token.earliest_refresh_at === "number" ? token.earliest_refresh_at * 1_000 : 0,
-  };
-}
-
-function publicConnection(vault: BuddyVault): BuddyConnection {
-  const account = selectedBuddyAccount(vault);
-  return {
-    status: account?.status ?? "disconnected",
-    accountId: account?.clientId,
-    email: account?.email,
-    accounts: vault.accounts.map(({ clientId, email, status }) => ({ id: clientId, email, status })),
   };
 }
 
@@ -158,11 +149,28 @@ async function listModels(access: string, signal: AbortSignal) {
 export function createChatGptProvider(owner: string, generation: number): BuddyProvider {
   let catalog: { access: string; models: BuddyModel[] } | undefined;
   let lastRequestAt = 0;
+  let sharingBlocked = false;
 
   const read = () => readBuddyVault(owner, generation);
   const current = (signal?: AbortSignal) => requireBuddySession(generation, signal);
   const exclusive = <T>(signal: AbortSignal | undefined, action: (signal: AbortSignal) => Promise<T>) =>
     runBuddyOperation(owner, generation, signal, action);
+
+  async function canShare(account?: BuddyRegistration) {
+    // A failed withdrawal stays in force for this running session.
+    return await readBuddySharing(owner, generation, account) && !sharingBlocked;
+  }
+
+  async function publicConnection(vault: BuddyVault): Promise<BuddyConnection> {
+    const account = selectedBuddyAccount(vault);
+    return {
+      status: account?.status ?? "disconnected",
+      accountId: account?.clientId,
+      email: account?.email,
+      accounts: vault.accounts.map(({ clientId, email, status }) => ({ id: clientId, email, status })),
+      sharing: await canShare(account),
+    };
+  }
 
   async function update(vault: BuddyVault, registration: BuddyRegistration) {
     const index = vault.accounts.findIndex(({ clientId }) => clientId === registration.clientId);
@@ -171,10 +179,16 @@ export function createChatGptProvider(owner: string, generation: number): BuddyP
     await saveBuddyVault(owner, generation, vault);
   }
 
+  async function markSharingUnavailable(vault: BuddyVault, registration: BuddyRegistration) {
+    sharingBlocked = true;
+    // Keep the provider's authorization error even when the device couldn't save it.
+    await update(vault, registration).catch(() => undefined);
+  }
+
   async function refresh(vault: BuddyVault, registration: BuddyRegistration) {
     const refreshToken = registration.tokens?.refresh;
     if (!refreshToken) {
-      await update(vault, { ...registration, status: "reconnect", tokens: undefined });
+      await markSharingUnavailable(vault, { ...registration, status: "reconnect", tokens: undefined });
       throw new BuddyError("connect");
     }
 
@@ -184,7 +198,7 @@ export function createChatGptProvider(owner: string, generation: number): BuddyP
     });
     if (!result.ok) {
       if (result.body.error && REVOKED_REFRESH_CODES.has(result.body.error)) {
-        await update(vault, { ...registration, status: "reconnect", tokens: undefined });
+        await markSharingUnavailable(vault, { ...registration, status: "reconnect", tokens: undefined });
         throw new BuddyError("connect");
       }
       throw new BuddyError("temporary");
@@ -196,8 +210,11 @@ export function createChatGptProvider(owner: string, generation: number): BuddyP
       ...registration, tokens: replacement,
       status: result.body.scope !== undefined && !planGranted(result.body.scope) ? "plan_required" : "connected",
     };
+    if (updated.status === "plan_required") {
+      await markSharingUnavailable(vault, updated);
+      throw new BuddyError("plan");
+    }
     await update(vault, updated);
-    if (updated.status === "plan_required") throw new BuddyError("plan");
     return updated;
   }
 
@@ -218,7 +235,7 @@ export function createChatGptProvider(owner: string, generation: number): BuddyP
     if (!(error instanceof BuddyError) || !account || account.status === "plan_required") return;
     if (error.code === "authorization" || error.code === "plan") {
       catalog = undefined;
-      await update(vault, { ...account, status: error.code === "plan" ? "ineligible" : "reconnect" });
+      await markSharingUnavailable(vault, { ...account, status: error.code === "plan" ? "ineligible" : "reconnect" });
     }
   }
 
@@ -332,6 +349,7 @@ export function createChatGptProvider(owner: string, generation: number): BuddyP
 
     disconnect() {
       return exclusive(undefined, async () => {
+        sharingBlocked = true;
         const vault = await read();
         const account = selectedBuddyAccount(vault);
         if (!account) return { revoked: true };
@@ -342,6 +360,12 @@ export function createChatGptProvider(owner: string, generation: number): BuddyP
         catalog = undefined;
         return { revoked };
       });
+    },
+
+    async setSharing(accountId, allowed) {
+      sharingBlocked = true;
+      await saveBuddySharing(owner, generation, accountId, allowed);
+      sharingBlocked = !allowed;
     },
 
     models(signal) {
@@ -358,19 +382,22 @@ export function createChatGptProvider(owner: string, generation: number): BuddyP
       });
     },
 
-    reply({ model, messages, context, signal, onPreview }) {
+    reply({ accountId, model, messages, context, signal, onPreview }) {
       return exclusive(signal, async (activeSignal) => {
         if (Date.now() - lastRequestAt < 2_000) throw new BuddyError("busy");
         await requireBuddyAvailability(generation, activeSignal);
         const checkedAt = Date.now();
         const vault = await read();
         const account = await readyAccount(vault, activeSignal);
+        if (account.clientId !== accountId || !await canShare(account)) throw new BuddyError("sharing_required");
+        current(activeSignal);
         const access = account.tokens!.access;
         try {
           const models = await getCatalog(access, activeSignal);
           if (!models.some(({ id }) => id === model)) throw new BuddyError("model");
           if (Date.now() - checkedAt >= 5_000) await requireBuddyAvailability(generation, activeSignal);
           current(activeSignal);
+          if (sharingBlocked) throw new BuddyError("sharing_required");
           lastRequestAt = Date.now();
           const reply = await withTimeout(activeSignal, 60_000, async (timeoutSignal) => {
             const response = await fetch(`${RESPONSES_RESOURCE}/responses`, {

@@ -14,6 +14,7 @@ const FEEDBACK = {
   model: "This model is unavailable. Refresh your models to see current options.",
   models_unavailable: "ChatGPT models couldn’t load. Try refreshing.",
   models_empty: "ChatGPT returned no selectable models for this account.",
+  sharing_required: "Review monthly summary sharing in Profile before sending another question.",
   plan: "This ChatGPT account or workspace can’t use plan sharing right now.",
   limit: "You reached a ChatGPT usage limit. Review it in ChatGPT settings.",
   busy: "Wait a moment and try again.",

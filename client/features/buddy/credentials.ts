@@ -1,8 +1,11 @@
-import { readEncryptedCache, writeEncryptedCache } from "@/utils/encryptedStorage";
+import { readEncryptedCache, removeEncryptedCacheEntry, writeEncryptedCache } from "@/utils/encryptedStorage";
 import { sessionGeneration, withSessionGeneration } from "@/utils/session";
 import { BuddyError, type BuddyStatus } from "./types";
 
 const ENTRY = "buddy-chatgpt-registration-v1";
+const SHARING_ENTRY = "buddy-monthly-summary-sharing-v1";
+
+type BuddySharing = { clientId: string; subject: string };
 
 export type BuddyTokens = {
   access: string;
@@ -46,8 +49,58 @@ export function selectedBuddyAccount(vault: BuddyVault) {
   return vault.accounts.find(({ clientId }) => clientId === vault.selected);
 }
 
+function sharingScope(account?: BuddyRegistration): BuddySharing | null {
+  if (account?.status !== "connected" || !account.tokens || typeof account.subject !== "string" || !account.subject) return null;
+  return { clientId: account.clientId, subject: account.subject };
+}
+
+export async function readBuddySharing(owner: string, generation: number, account?: BuddyRegistration) {
+  const scope = sharingScope(account);
+  if (!scope) return false;
+  const saved = await readEncryptedCache<BuddySharing>(owner, SHARING_ENTRY);
+  requireBuddySession(generation);
+  return saved?.clientId === scope.clientId && saved.subject === scope.subject;
+}
+
+async function clearBuddySharing(owner: string) {
+  try {
+    await removeEncryptedCacheEntry(owner, SHARING_ENTRY);
+  } catch {
+    // Overwrite a previous opt-in if the storage backend cannot remove the entry.
+    await writeEncryptedCache(owner, SHARING_ENTRY, null);
+  }
+}
+
+export async function saveBuddySharing(owner: string, generation: number, accountId: string, allowed: boolean) {
+  await withSessionGeneration(generation, async () => {
+    const account = selectedBuddyAccount(await readBuddyVault(owner, generation));
+    if (!allowed) {
+      // A failed credential read must not prevent withdrawal. The session has only one active opt-in.
+      if (account && account.clientId !== accountId) throw new BuddyError("cancelled");
+      await clearBuddySharing(owner);
+      return;
+    }
+    const scope = sharingScope(account);
+    if (!scope || scope.clientId !== accountId) throw new BuddyError("sharing_required");
+    await writeEncryptedCache(owner, SHARING_ENTRY, scope);
+  });
+  requireBuddySession(generation);
+}
+
 export async function saveBuddyVault(owner: string, generation: number, vault: BuddyVault) {
-  await withSessionGeneration(generation, () => writeEncryptedCache(owner, ENTRY, vault));
+  await withSessionGeneration(generation, async () => {
+    const previous = sharingScope(selectedBuddyAccount(await readBuddyVault(owner, generation)));
+    const next = sharingScope(selectedBuddyAccount(vault));
+    if (next && (next.clientId !== previous?.clientId || next.subject !== previous.subject)) {
+      await clearBuddySharing(owner);
+    }
+    try {
+      await writeEncryptedCache(owner, ENTRY, vault);
+    } finally {
+      // On revocation, try both writes so either can prevent reuse of the old consent.
+      if (previous && !next) await clearBuddySharing(owner);
+    }
+  });
   requireBuddySession(generation);
 }
 
