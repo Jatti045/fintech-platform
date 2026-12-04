@@ -19,7 +19,7 @@ import { userAPI } from "@/api/user";
 import { plaidAPI } from "@/api/plaid";
 import { router } from "expo-router";
 import { useProfile } from "@/hooks/profile/useProfile";
-import { createPlaidLinkSession } from "react-native-plaid-link-sdk";
+import { plaidNativeBankLink } from "@/features/banking/plaidNativeBankLink";
 import userReducer, { loginUser } from "@/store/slices/userSlice";
 import themeReducer from "@/store/slices/themeSlice";
 import calendarReducer, { setMonthYear } from "@/store/slices/calendarSlice";
@@ -67,8 +67,8 @@ jest.mock("@/api/plaid", () => {
   };
 });
 
-jest.mock("react-native-plaid-link-sdk", () => ({
-  createPlaidLinkSession: jest.fn(),
+jest.mock("@/features/banking/plaidNativeBankLink", () => ({
+  plaidNativeBankLink: { prepare: jest.fn() },
 }));
 
 jest.mock("expo-router", () => ({
@@ -178,7 +178,7 @@ beforeEach(() => {
   mockedCapability.mockReset().mockResolvedValue({ canConnectBank: false });
   mockedCreateLink.mockReset();
   mockedExchange.mockReset();
-  jest.mocked(createPlaidLinkSession).mockReset();
+  jest.mocked(plaidNativeBankLink.prepare).mockReset().mockReturnValue({ open: jest.fn() });
   mockedRouterPush.mockReset();
   mockedRouterReplace.mockReset();
   (userAPI.getStoredToken as jest.Mock).mockReset();
@@ -226,9 +226,9 @@ describe("new bank linking capability", () => {
     } else {
       mockedCreateLink.mockResolvedValueOnce({ success: true, message: "", data: { linkToken: "link-test" } });
       mockedExchange.mockRejectedValueOnce(forbidden);
-      jest.mocked(createPlaidLinkSession).mockImplementationOnce(async ({ onSuccess }) => ({
-        open: () => onSuccess?.({ publicToken: "public-test" } as Parameters<NonNullable<typeof onSuccess>>[0]),
-      }) as Awaited<ReturnType<typeof createPlaidLinkSession>>);
+      jest.mocked(plaidNativeBankLink.prepare).mockReturnValueOnce({
+        open: async (_token, callbacks) => { await callbacks.success("public-test"); },
+      });
     }
 
     const { captured, tree } = setup();

@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidTaxonomy;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
 import com.fintechapp.fintech_api.model.*;
 import com.fintechapp.fintech_api.repository.*;
 import java.time.Instant;
@@ -32,7 +35,8 @@ class PlaidInternalTransferReconciliationTest {
   @BeforeEach
   void setup() {
     service =
-        new InternalTransferReconciliationService(transactions, budgets, users, ingest, cache);
+        new InternalTransferReconciliationService(
+            transactions, budgets, users, ingest, cache, null);
     user = new User();
     user.setId("user-1");
     budget = new Budget();
@@ -297,7 +301,7 @@ class PlaidInternalTransferReconciliationTest {
   void creditCardPaymentWithOwnedCounterpart_isTransfer() {
     Transaction out = leg("out", TransactionType.EXPENSE, 15),
         in = leg("in", TransactionType.INCOME, 15);
-    out.setPlaidPfcDetailed(PlaidTransferDetector.CREDIT_CARD_PAYMENT);
+    out.setPlaidPfcDetailed(PlaidTaxonomy.CREDIT_CARD_PAYMENT);
     out.setCreditCardPayment(true);
     in.setPlaidAccountKind("CREDIT_CARD");
     rows(out, in);
@@ -310,7 +314,7 @@ class PlaidInternalTransferReconciliationTest {
   void cardPaymentDoesNotExcludeSameValueCreditToKnownDepositoryAccount() {
     Transaction out = leg("out", TransactionType.EXPENSE, 15),
         in = leg("in", TransactionType.INCOME, 15);
-    out.setPlaidPfcDetailed(PlaidTransferDetector.CREDIT_CARD_PAYMENT);
+    out.setPlaidPfcDetailed(PlaidTaxonomy.CREDIT_CARD_PAYMENT);
     out.setCreditCardPayment(true);
     in.setPlaidAccountKind("DEPOSITORY");
     rows(out, in);
@@ -322,7 +326,7 @@ class PlaidInternalTransferReconciliationTest {
   @Test
   void explicitRepaymentCreditNeverBecomesIncomeAfterCounterpartRemoval() {
     Transaction in = leg("in", TransactionType.INCOME, 15);
-    in.setPlaidPfcDetailed(PlaidTransferDetector.CREDIT_CARD_PAYMENT);
+    in.setPlaidPfcDetailed(PlaidTaxonomy.CREDIT_CARD_PAYMENT);
     in.setCreditCardPayment(true);
     in.setTransfer(true);
     rows(in);

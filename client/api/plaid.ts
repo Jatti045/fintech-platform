@@ -1,3 +1,5 @@
+import type { BankingApi } from "@/features/banking/bankingApi";
+
 import BaseAPI from "./base";
 import apiClient from "@/config/apiClient";
 import type { IApiResponse } from "@/types/api/types";
@@ -28,7 +30,7 @@ export type {
  * `GET /plaid/items` and removed via `DELETE /plaid/items/{itemId}`. Update
  * mode re-authentication reuses the existing item (no public-token exchange).
  */
-class PlaidAPI extends BaseAPI {
+class PlaidAPI extends BaseAPI implements BankingApi {
   async fetchConnectionCapability(): Promise<{ canConnectBank: boolean }> {
     // This endpoint returns the capability directly.
     const response = await apiClient.get<{ canConnectBank: boolean }>("/plaid/capabilities");

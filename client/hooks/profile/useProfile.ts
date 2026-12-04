@@ -4,7 +4,6 @@ import type { ThemePreference } from "@/types/theme/types";
 // handler logic.  The profile screen composes dumb sub-components that
 // receive slices of this hook's return value as props.
 
-import { sessionGeneration } from "@/utils/session";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Linking } from "react-native";
 import { router } from "expo-router";
@@ -26,10 +25,9 @@ import {
 } from "@/store/slices/userSlice";
 import { setTheme } from "@/store/slices/themeSlice";
 import { userAPI } from "@/api/user";
-import { plaidAPI } from "@/api/plaid";
 import { api } from "@/store/api/apiSlice";
+import { useBankConnections } from "@/hooks/plaid/useBankConnections";
 import { useProfileNotifications } from "./useProfileNotifications";
-import type { LinkSuccess } from "react-native-plaid-link-sdk";
 
 import { useThemedAlert } from "@/utils/themedAlert";
 import { extractErrorMessage } from "@/utils/extractErrorMessage";
@@ -154,57 +152,9 @@ export function useProfile(): UseProfileReturn {
   const incomeKey = `${user?.id}:${calendar.year}-${calendar.month}`;
   const selectedMonthLabel = `${calendar.year}-${String(calendar.month + 1).padStart(2, "0")}`;
 
-  // ── bank connection (Plaid Link) state ────────────────────────────────────
-  const userId = user?.id;
-  const [bankLinkAllowedUserId, setBankLinkAllowedUserId] = useState<string>();
-  const capabilityRequest = useRef(0);
-  const canConnectBank = !!userId && bankLinkAllowedUserId === userId;
-  const [linking, setLinking] = useState(false);
-  const [plaidItems, setPlaidItems] = useState<IPlaidItem[]>([]);
-  const [loadingItems, setLoadingItems] = useState(false);
-  const [itemsError, setItemsError] = useState(false);
-  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
-  // The item linked in the most recent Plaid Link flow; drives the
-  // post-connection "your transactions are now syncing" dialog.
-  const [connectedItem, setConnectedItem] = useState<IPlaidItem | null>(null);
-
-  const loadBankConnectionCapability = useCallback(async () => {
-    const request = ++capabilityRequest.current;
-    const generation = sessionGeneration();
-    setBankLinkAllowedUserId(undefined);
-    if (!userId) return;
-    try {
-      const capability = await plaidAPI.fetchConnectionCapability();
-      if (request === capabilityRequest.current && generation === sessionGeneration()
-          && capability.canConnectBank === true) {
-        setBankLinkAllowedUserId(userId);
-      }
-    } catch {
-      // Keep new linking unavailable if the capability cannot be loaded.
-    }
-  }, [userId]);
-
-  useEffect(() => {
-    void loadBankConnectionCapability();
-  }, [loadBankConnectionCapability]);
-
-  // Load the connected-banks list once on mount (and on pull-to-refresh).
-  const loadPlaidItems = useCallback(async () => {
-    setLoadingItems(true);
-    setItemsError(false);
-    try {
-      const response = await plaidAPI.fetchItems();
-      setPlaidItems(response?.data?.items ?? []);
-    } catch {
-      setItemsError(true);
-    } finally {
-      setLoadingItems(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadPlaidItems();
-  }, [loadPlaidItems]);
+  const { refreshBankConnections, ...bankConnections } = useBankConnections(
+    user?.id, calendar, dispatch, showAlert,
+  );
 
   const notificationSettings = useProfileNotifications(showAlert);
 
@@ -253,181 +203,12 @@ export function useProfile(): UseProfileReturn {
       // Redux; a refresh only re-fetches data that can go stale.
       await Promise.all([
         loadMonthlyIncomeForSelectedMonth(),
-        loadPlaidItems(),
-        loadBankConnectionCapability(),
+        refreshBankConnections(),
       ]);
     } finally {
       setRefreshing(false);
     }
-  }, [loadMonthlyIncomeForSelectedMonth, loadPlaidItems, loadBankConnectionCapability]);
-
-  // ── bank connection (Plaid Link) flow ─────────────────────────────────────
-  const showPrivateBankLinking = (error: unknown) => {
-    if ((error as { status?: number } | null)?.status !== 403) return false;
-    capabilityRequest.current++;
-    setBankLinkAllowedUserId(undefined);
-    showAlert({ title: "Bank linking is currently private." });
-    return true;
-  };
-
-  const handleLinkBank = async () => {
-    if (!canConnectBank || linking) return;
-    const generation = sessionGeneration();
-    setLinking(true);
-    try {
-      // Lazy-load the native Plaid Link SDK only when the user actually taps
-      // "Connect a bank". The SDK resolves its native TurboModule at import
-      // time, so a top-level import would crash the whole Profile screen when
-      // the native module hasn't been linked into a rebuilt app yet.
-      let plaidModule: any;
-      try {
-        plaidModule = require("react-native-plaid-link-sdk");
-      } catch (e: any) {
-        setLinking(false);
-        showAlert({
-          title: "Plaid Not Linked",
-          message: `Bank linking needs the native Plaid SDK in this app build. Details: ${
-            e?.message || "native module missing"
-          }`,
-        });
-        return;
-      }
-
-      const createPlaidLinkSession = plaidModule?.createPlaidLinkSession;
-      if (typeof createPlaidLinkSession !== "function") {
-        setLinking(false);
-        showAlert({
-          title: "Plaid Not Available",
-          message:
-            "The installed app was built without the Plaid SDK. Rebuild and reinstall the development client.",
-        });
-        return;
-      }
-
-      const response = await plaidAPI.createLinkToken();
-      const linkToken = response?.data?.linkToken;
-      if (!linkToken) {
-        throw new Error("Plaid could not create a link token.");
-      }
-
-      if (generation !== sessionGeneration()) return;
-      const exchange = async (publicToken: string, canRetry: boolean) => {
-        if (generation !== sessionGeneration()) return;
-        setLinking(true);
-        try {
-          const exchangeResponse = await plaidAPI.exchangePublicToken(publicToken);
-          if (generation !== sessionGeneration()) return;
-          // Immediately surface the newly connected bank in the list.
-          const item = exchangeResponse?.data?.item;
-          if (item) {
-            setPlaidItems((prev) =>
-              prev.some((existing) => existing.id === item.id)
-                ? prev
-                : [item, ...prev],
-            );
-            // Surface the post-connection dialog. This is shown EVERY time a
-            // new bank is connected — not just the first one.
-            setConnectedItem(item);
-          }
-          // Surface newly-synced transactions for the selected month:
-          // invalidate the month tags so RTK Query refetches the
-          // transactions, budgets and financial summary.
-          const monthTag = { year: calendar.year, month: calendar.month };
-          dispatch(
-            api.util.invalidateTags([
-              {
-                type: "Transactions",
-                id: `${monthTag.year}-${monthTag.month}`,
-              },
-              { type: "Budgets", id: `${monthTag.year}-${monthTag.month}` },
-              { type: "Categories", id: `${monthTag.year}-${monthTag.month}` },
-              { type: "Summary", id: `${monthTag.year}-${monthTag.month}` },
-            ]),
-          );
-        } catch (e) {
-          if (generation !== sessionGeneration()) return;
-          if (showPrivateBankLinking(e)) return;
-          void loadPlaidItems();
-          showAlert({
-            title: "Bank connection could not be confirmed",
-            message: extractErrorMessage(e, "Check your connected banks before starting a new connection."),
-            buttons: canRetry ? [
-              { text: "Close", style: "cancel" },
-              { text: "Check again", onPress: () => { void exchange(publicToken, false); } },
-            ] : undefined,
-          });
-        } finally {
-          setLinking(false);
-        }
-      };
-      const handler = await createPlaidLinkSession({
-        token: linkToken,
-        onSuccess: (success: LinkSuccess) => exchange(success.publicToken, true),
-        onExit: () => setLinking(false),
-        onEvent: () => {},
-      });
-      await handler.open();
-    } catch (e) {
-      setLinking(false);
-      if (generation !== sessionGeneration() || showPrivateBankLinking(e)) return;
-      showAlert({
-        title: "Connection Failed",
-        message: extractErrorMessage(e, "Failed to start bank connection."),
-      });
-    }
-  };
-
-  // ── disconnect a connected bank ──────────────────────────────────────────
-  // Performs the DELETE after the user confirms in the themed alert.
-  const disconnectBank = useCallback(
-    async (item: IPlaidItem) => {
-      setDisconnectingId(item.id);
-      try {
-        const response = await plaidAPI.disconnectItem(item.id);
-        if (response?.success) {
-          setPlaidItems((prev) => prev.filter((it) => it.id !== item.id));
-          showAlert({
-            title: "Bank Disconnected",
-            message: `${item.institutionName || "Bank"} has been disconnected from your account.`,
-          });
-        } else {
-          showAlert({
-            title: "Disconnect Failed",
-            message: response?.message || "Failed to disconnect the bank.",
-          });
-        }
-      } catch (e) {
-        showAlert({
-          title: "Disconnect Failed",
-          message: extractErrorMessage(e, "Failed to disconnect the bank."),
-        });
-      } finally {
-        setDisconnectingId(null);
-      }
-    },
-    [showAlert],
-  );
-
-  const handleDisconnectBank = useCallback(
-    (item: IPlaidItem) => {
-      const name = item.institutionName || "Bank";
-      showAlert({
-        title: "Disconnect Bank?",
-        message: `Disconnect ${name}? Your already-synced transactions will remain in Fundleaf.`,
-        buttons: [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Disconnect",
-            style: "destructive",
-            onPress: () => {
-              void disconnectBank(item);
-            },
-          },
-        ],
-      });
-    },
-    [showAlert, disconnectBank],
-  );
+  }, [loadMonthlyIncomeForSelectedMonth, refreshBankConnections]);
 
   // ── avatar ───────────────────────────────────────────────────────────────
   const handlePickImage = useCallback(async () => {
@@ -814,16 +595,6 @@ export function useProfile(): UseProfileReturn {
     pwSaving,
     settingsItems,
     ...notificationSettings,
-    canConnectBank,
-    linking,
-    handleLinkBank,
-    plaidItems,
-    loadingItems,
-    itemsError,
-    retryItems: loadPlaidItems,
-    disconnectingId,
-    handleDisconnectBank,
-    connectedItem,
-    setConnectedItem,
+    ...bankConnections,
   };
 }

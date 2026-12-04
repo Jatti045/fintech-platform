@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.service;
 
+import com.fintechapp.fintech_api.banking.application.api.BankLedgerMaintenance;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.transaction.CreateTransactionRequest;
 import com.fintechapp.fintech_api.dto.transaction.DeleteTransactionResponse;
@@ -51,7 +52,7 @@ public class TransactionService {
   private final UserRepository userRepository;
   private final FinancialCacheInvalidator cacheInvalidator;
   private final CurrencyConversionService currencyConversionService;
-  private final InternalTransferReconciliationService transferReconciliation;
+  private final BankLedgerMaintenance transferReconciliation;
   private final TransactionSubmissionRepository submissions;
 
   @org.springframework.beans.factory.annotation.Autowired
@@ -79,7 +80,7 @@ public class TransactionService {
       UserRepository userRepository,
       FinancialCacheInvalidator cacheInvalidator,
       CurrencyConversionService currencyConversionService,
-      InternalTransferReconciliationService transferReconciliation,
+      BankLedgerMaintenance transferReconciliation,
       TransactionSubmissionRepository submissions) {
     this.budgetRepository = budgetRepository;
     this.transactionRepository = transactionRepository;

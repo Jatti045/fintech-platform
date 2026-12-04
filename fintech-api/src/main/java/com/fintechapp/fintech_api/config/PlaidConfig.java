@@ -3,7 +3,6 @@ package com.fintechapp.fintech_api.config;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,8 +22,6 @@ import org.springframework.web.client.RestClient;
 public class PlaidConfig {
 
   private static final String SANDBOX_URL = "https://sandbox.plaid.com";
-  private static final Pattern USER_UUID =
-      Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
   /** Settings resolved from {@code app.plaid.*} properties. */
   public record PlaidSettings(
@@ -36,17 +33,9 @@ public class PlaidConfig {
       String language,
       String liveOwnerUserId) {
 
-    public PlaidSettings {
-      liveOwnerUserId =
-          liveOwnerUserId == null ? "" : liveOwnerUserId.strip().toLowerCase(Locale.ROOT);
-      if (!USER_UUID.matcher(liveOwnerUserId).matches()) {
-        liveOwnerUserId = null;
-      }
-    }
-
-    public boolean allowsNewConnections(String userId) {
-      return SANDBOX_URL.equals(baseUrl)
-          || (liveOwnerUserId != null && liveOwnerUserId.equals(userId));
+    @Override
+    public String toString() {
+      return "Plaid settings for " + baseUrl;
     }
   }
 

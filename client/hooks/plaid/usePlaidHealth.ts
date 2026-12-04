@@ -3,7 +3,7 @@
 // refreshes the item list, runs the update-mode (re-auth) Plaid Link flow, and
 // triggers manual transaction syncs.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useAppDispatch,
   useAppSelector,
@@ -18,11 +18,20 @@ import { useThemedAlert } from "@/utils/themedAlert";
 import { extractErrorMessage } from "@/utils/extractErrorMessage";
 import type { IPlaidItem } from "@/types/plaid/types";
 
-export function usePlaidHealth() {
+import { sessionGeneration } from "@/utils/session";
+import { NativeBankLinkUnavailable, openBankLink, type NativeBankLink } from "@/features/banking/nativeBankLink";
+import { plaidNativeBankLink } from "@/features/banking/plaidNativeBankLink";
+import type { BankingApi } from "@/features/banking/bankingApi";
+
+export function usePlaidHealth(
+  native: NativeBankLink = plaidNativeBankLink,
+  banking: Pick<BankingApi, "createUpdateLinkToken"> = plaidAPI,
+) {
   const dispatch = useAppDispatch();
   const { showAlert } = useThemedAlert();
 
   const plaidState = useAppSelector((state) => state.plaid);
+  const owner = useAppSelector((state) => state.user.user?.id);
   const items = plaidState.items;
   const syncingItemIds = Array.from(new Set([
     ...plaidState.syncingItemIds,
@@ -31,6 +40,12 @@ export function usePlaidHealth() {
 
   /** Re-auth is in flight (update-mode Plaid Link open) for this item id. */
   const [reauthingItemId, setReauthingItemId] = useState<string | null>(null);
+
+  const reauthRequest = useRef(0);
+  useEffect(() => {
+    setReauthingItemId(null);
+    return () => { reauthRequest.current++; };
+  }, [owner]);
 
   /** Items whose bank session expired — drives the persistent repair banner. */
   const reauthItems = items.filter((it) => it.status === "REQUIRES_REAUTH");
@@ -77,73 +92,48 @@ export function usePlaidHealth() {
    */
   const openReauth = useCallback(
     async (item: IPlaidItem) => {
+      const generation = sessionGeneration();
+      const request = ++reauthRequest.current;
+      const current = () => generation === sessionGeneration() && request === reauthRequest.current;
       setReauthingItemId(item.id);
       try {
-        // Lazily load the native Plaid Link SDK (mirrors the connect flow).
-        let plaidModule: any;
-        try {
-          plaidModule = require("react-native-plaid-link-sdk");
-        } catch (e: any) {
-          setReauthingItemId(null);
-          showAlert({
-            title: "Plaid Not Available",
-            message: `Reconnecting needs the native Plaid SDK in this app build. Details: ${
-              e?.message || "native module missing"
-            }`,
-          });
-          return;
-        }
-        const createPlaidLinkSession = plaidModule?.createPlaidLinkSession;
-        if (typeof createPlaidLinkSession !== "function") {
-          setReauthingItemId(null);
-          showAlert({
-            title: "Plaid Not Available",
-            message:
-              "The installed app was built without the Plaid SDK. Rebuild and reinstall the development client.",
-          });
-          return;
-        }
-
-        const response = await plaidAPI.createUpdateLinkToken(item.id);
-        const linkToken = response?.data?.linkToken;
-        if (!linkToken) {
-          throw new Error("Plaid could not create an update link token.");
-        }
-
-        const handler = await createPlaidLinkSession({
-          token: linkToken,
-          onSuccess: async () => {
-            try {
-              // Update mode does NOT deliver a new access token; just clear
-              // the REQUIRES_REAUTH flag (backend also kicks a transaction
-              // sync) and pull fresh item health.
-              await dispatch(completeReauth(item.id));
-              await dispatch(fetchPlaidItems());
-            } catch (e) {
-              showAlert({
-                title: "Reconnect Incomplete",
-                message: extractErrorMessage(e, "We couldn't finish reconnecting your bank."),
-              });
-            } finally {
-              setReauthingItemId(null);
-            }
-          },
-          onExit: () => {
-            // Keep the persistent banner visible so the user can try again.
-            setReauthingItemId(null);
-          },
-          onEvent: () => {},
-        });
-        await handler.open();
-      } catch (e) {
+        await openBankLink(native, async () => {
+          const response = await banking.createUpdateLinkToken(item.id);
+          const token = response?.data?.linkToken;
+          if (!token) throw new Error("Plaid could not create an update link token.");
+          return token;
+        }, current, async () => {
+          try {
+            await dispatch(completeReauth(item.id)).unwrap();
+            if (current()) await dispatch(fetchPlaidItems());
+          } catch (error) {
+            if (current()) showAlert({
+              title: "Reconnect Incomplete",
+              message: extractErrorMessage(error, "We couldn't finish reconnecting your bank."),
+            });
+          } finally {
+            if (current()) setReauthingItemId(null);
+          }
+        }, () => setReauthingItemId(null));
+      } catch (error) {
+        if (!current()) return;
         setReauthingItemId(null);
+        if (error instanceof NativeBankLinkUnavailable) {
+          showAlert({
+            title: "Plaid Not Available",
+            message: error.missingModule
+              ? `Reconnecting needs the native Plaid SDK in this app build. Details: ${error.message}`
+              : error.message,
+          });
+          return;
+        }
         showAlert({
           title: "Reconnect Failed",
-          message: extractErrorMessage(e, "Failed to start re-authentication."),
+          message: extractErrorMessage(error, "Failed to start re-authentication."),
         });
       }
     },
-    [dispatch, showAlert],
+    [banking, dispatch, native, showAlert],
   );
 
   /** Manually triggers a transaction sync and refreshes health once it starts. */

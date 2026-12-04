@@ -2,16 +2,16 @@ package com.fintechapp.fintech_api.integration.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.fintechapp.fintech_api.categorization.domain.AccountKind;
+import com.fintechapp.fintech_api.banking.domain.ImportedTransaction.AccountKind;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.Budget;
 import com.fintechapp.fintech_api.model.Transaction;
 import com.fintechapp.fintech_api.model.TransactionType;
 import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.service.FinancialReportService;
-import com.fintechapp.fintech_api.service.InternalTransferReconciliationService;
-import com.fintechapp.fintech_api.service.PlaidTransactionIngestService;
-import com.fintechapp.fintech_api.service.PlaidTransactionIngestService.PlaidTransaction;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;

@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
+import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidRevocationClient;
+import com.fintechapp.fintech_api.banking.application.ports.BankRevocationGateway;
+import com.fintechapp.fintech_api.banking.domain.BankCredential;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import java.net.SocketTimeoutException;
 import java.util.List;
@@ -18,8 +21,6 @@ import org.springframework.web.client.RestClient;
 
 class PlaidRevocationClientTest {
   private static final String TOKEN = "access-sandbox-sensitive-test-token";
-  private final EncryptionService encryption =
-      new EncryptionService("revocation-test-encryption-secret");
   private MockRestServiceServer server;
   private PlaidRevocationClient client;
 
@@ -28,11 +29,10 @@ class PlaidRevocationClientTest {
     var builder = RestClient.builder().baseUrl("https://sandbox.plaid.com");
     server = MockRestServiceServer.bindTo(builder).build();
     client =
-        new PlaidRevocationClient(
+        BankingTestWiring.revocation(
             builder.build(),
             new PlaidSettings(
-                "client", "secret", "https://sandbox.plaid.com", "", List.of("US"), "en", null),
-            encryption);
+                "client", "secret", "https://sandbox.plaid.com", "", List.of("US"), "en", null));
   }
 
   @Test
@@ -46,7 +46,7 @@ class PlaidRevocationClientTest {
                     {"client_id":"client","secret":"secret","access_token":"access-sandbox-sensitive-test-token"}
                     """))
         .andRespond(withSuccess("{\"request_id\":\"confirmed\"}", MediaType.APPLICATION_JSON));
-    client.revoke(encryption.encrypt(TOKEN));
+    client.revoke(new BankCredential(TOKEN));
     server.verify();
   }
 
@@ -61,7 +61,7 @@ class PlaidRevocationClientTest {
                     """
                     {"error_type":"ITEM_ERROR","error_code":"ITEM_NOT_FOUND"}
                     """));
-    assertDoesNotThrow(() -> client.revoke(encryption.encrypt(TOKEN)));
+    assertDoesNotThrow(() -> client.revoke(new BankCredential(TOKEN)));
     server.verify();
   }
 
@@ -87,7 +87,7 @@ class PlaidRevocationClientTest {
                         + "\"}"));
     var error =
         assertThrows(
-            PlaidRevocationClient.Failure.class, () -> client.revoke(encryption.encrypt(TOKEN)));
+            BankRevocationGateway.Failure.class, () -> client.revoke(new BankCredential(TOKEN)));
     assertEquals(code, error.getMessage());
     assertNull(
         error.getCause(),
@@ -102,7 +102,7 @@ class PlaidRevocationClientTest {
         .andRespond(withStatus(HttpStatus.BAD_GATEWAY).body("ITEM_NOT_FOUND " + TOKEN));
     var error =
         assertThrows(
-            PlaidRevocationClient.Failure.class, () -> client.revoke(encryption.encrypt(TOKEN)));
+            BankRevocationGateway.Failure.class, () -> client.revoke(new BankCredential(TOKEN)));
     assertEquals("HTTP_502", error.getMessage());
   }
 
@@ -115,7 +115,7 @@ class PlaidRevocationClientTest {
         });
     var error =
         assertThrows(
-            PlaidRevocationClient.Failure.class, () -> client.revoke(encryption.encrypt(TOKEN)));
+            BankRevocationGateway.Failure.class, () -> client.revoke(new BankCredential(TOKEN)));
     assertEquals("PROVIDER_UNAVAILABLE", error.getMessage());
     assertNull(error.getCause());
   }
@@ -127,17 +127,7 @@ class PlaidRevocationClientTest {
         .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
     var error =
         assertThrows(
-            PlaidRevocationClient.Failure.class, () -> client.revoke(encryption.encrypt(TOKEN)));
+            BankRevocationGateway.Failure.class, () -> client.revoke(new BankCredential(TOKEN)));
     assertEquals("INVALID_PROVIDER_RESPONSE", error.getMessage());
-  }
-
-  @Test
-  void decryptionFailureNeverCallsProviderOrIncludesCiphertext() {
-    var error =
-        assertThrows(
-            PlaidRevocationClient.Failure.class, () -> client.revoke("corrupted-ciphertext"));
-    assertEquals("CREDENTIAL_DECRYPT_FAILED", error.getMessage());
-    assertNull(error.getCause());
-    server.verify();
   }
 }

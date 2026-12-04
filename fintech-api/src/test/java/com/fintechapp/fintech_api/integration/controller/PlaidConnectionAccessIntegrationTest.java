@@ -12,15 +12,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidRevocationJobService;
+import com.fintechapp.fintech_api.banking.application.ports.BankRevocationGateway;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidRevocationWorker;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import com.fintechapp.fintech_api.service.EncryptionService;
-import com.fintechapp.fintech_api.service.PlaidRevocationClient;
-import com.fintechapp.fintech_api.service.PlaidRevocationJobService;
-import com.fintechapp.fintech_api.service.PlaidRevocationWorker;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -55,7 +55,7 @@ class PlaidConnectionAccessIntegrationTest extends BaseIntegrationTest {
   @Autowired private EncryptionService encryption;
   @Autowired private PlaidSettings settings;
   @Autowired private PlaidRevocationJobService revocations;
-  @Autowired private PlaidRevocationClient revocationClient;
+  @Autowired private BankRevocationGateway revocationClient;
 
   // Each nested test uses committed rows because token exchange forbids an ambient transaction.
   abstract class ConnectionScenario {
@@ -220,7 +220,8 @@ class PlaidConnectionAccessIntegrationTest extends BaseIntegrationTest {
                 delete("/api/plaid/items/{id}", item.getId())
                     .header(authHeaderName(), authHeader(account)))
             .andExpect(status().isOk());
-        new PlaidRevocationWorker(revocations, revocationClient, Runnable::run).processOne();
+        new PlaidRevocationWorker(revocations, revocationClient, encryption, Runnable::run)
+            .processOne();
         server.verify();
         assertEquals(
             0,

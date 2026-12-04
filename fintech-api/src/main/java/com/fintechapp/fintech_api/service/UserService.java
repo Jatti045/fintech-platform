@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.service;
 
+import com.fintechapp.fintech_api.banking.application.api.RemoveOwnerBankConnections;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.common.ApiMessageResponse;
 import com.fintechapp.fintech_api.dto.user.ChangePasswordRequest;
@@ -10,7 +11,6 @@ import com.fintechapp.fintech_api.dto.user.UserSummaryResponse;
 import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.BudgetRepository;
 import com.fintechapp.fintech_api.repository.PasswordResetTokenRepository;
-import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import com.fintechapp.fintech_api.repository.TransactionRepository;
 import com.fintechapp.fintech_api.repository.UserRepository;
 import java.time.LocalDate;
@@ -42,7 +42,7 @@ public class UserService {
   private final UserRepository userRepository;
   private final TransactionRepository transactionRepository;
   private final BudgetRepository budgetRepository;
-  private final PlaidItemRepository plaidItemRepository;
+  private final RemoveOwnerBankConnections bankConnections;
   private final PasswordResetTokenRepository passwordResetTokenRepository;
   private final MonthlyIncomeService monthlyIncomeService;
   private final IncomeCalculationService incomeCalculationService;
@@ -52,13 +52,12 @@ public class UserService {
   private final ProfilePictureStore profilePictures;
   private final ProfileImageCleanupJobs imageCleanup;
   private final FinancialCacheInvalidator cacheInvalidator;
-  private final PlaidRevocationJobService revocations;
 
   public UserService(
       UserRepository userRepository,
       TransactionRepository transactionRepository,
       BudgetRepository budgetRepository,
-      PlaidItemRepository plaidItemRepository,
+      RemoveOwnerBankConnections bankConnections,
       PasswordResetTokenRepository passwordResetTokenRepository,
       MonthlyIncomeService monthlyIncomeService,
       IncomeCalculationService incomeCalculationService,
@@ -67,12 +66,11 @@ public class UserService {
       UploadValidationService uploadValidationService,
       FinancialCacheInvalidator cacheInvalidator,
       ProfilePictureStore profilePictures,
-      PlaidRevocationJobService revocations,
       ProfileImageCleanupJobs imageCleanup) {
     this.userRepository = userRepository;
     this.transactionRepository = transactionRepository;
     this.budgetRepository = budgetRepository;
-    this.plaidItemRepository = plaidItemRepository;
+    this.bankConnections = bankConnections;
     this.passwordResetTokenRepository = passwordResetTokenRepository;
     this.monthlyIncomeService = monthlyIncomeService;
     this.incomeCalculationService = incomeCalculationService;
@@ -81,7 +79,6 @@ public class UserService {
     this.uploadValidationService = uploadValidationService;
     this.cacheInvalidator = cacheInvalidator;
     this.profilePictures = profilePictures;
-    this.revocations = revocations;
     this.imageCleanup = imageCleanup;
   }
 
@@ -100,8 +97,7 @@ public class UserService {
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found."));
 
     // The outbox and local deletion commit together; never discard cleanup credentials.
-    plaidItemRepository.flush();
-    revocations.enqueueForUser(userId);
+    bankConnections.enqueueRevocations(userId);
     imageCleanup.enqueue(existingUser.getProfilePicPublicId());
 
     if (pendingChoices != null) pendingChoices.deleteByUser_Id(userId);
@@ -110,7 +106,7 @@ public class UserService {
     transactionRepository.deleteByUser_Id(userId);
     budgetRepository.deleteByUser_Id(userId);
     passwordResetTokenRepository.deleteByUser_Id(userId);
-    plaidItemRepository.deleteByUser_Id(userId);
+    bankConnections.removeConnections(userId);
     monthlyIncomeService.deleteByUserId(userId);
     userRepository.delete(existingUser);
 

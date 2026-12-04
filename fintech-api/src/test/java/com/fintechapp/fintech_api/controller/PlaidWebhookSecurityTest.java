@@ -10,8 +10,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.Map;
-
+import com.fintechapp.fintech_api.banking.application.api.BankConnections;
+import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidController;
+import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookService;
+import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookVerificationService;
+import com.fintechapp.fintech_api.config.SecurityConfig;
+import com.fintechapp.fintech_api.security.JsonAuthenticationEntryPoint;
+import com.fintechapp.fintech_api.security.JwtAuthenticationFilter;
+import com.fintechapp.fintech_api.security.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -24,162 +30,161 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.fintechapp.fintech_api.config.SecurityConfig;
-import com.fintechapp.fintech_api.security.JsonAuthenticationEntryPoint;
-import com.fintechapp.fintech_api.security.JwtAuthenticationFilter;
-import com.fintechapp.fintech_api.security.JwtService;
-import com.fintechapp.fintech_api.service.PlaidService;
-import com.fintechapp.fintech_api.service.PlaidConnectionService;
-import com.fintechapp.fintech_api.service.PlaidSyncJobService;
-import com.fintechapp.fintech_api.service.PlaidWebhookService;
-import com.fintechapp.fintech_api.service.PlaidWebhookVerificationService;
-
 /**
  * Focused security regression tests for the Plaid webhook endpoint.
  *
- * <p>
- * Verifies that the server-to-server security boundary fails closed:
- * unverified, missing, blank, or tampered webhooks must NEVER invoke webhook
- * business logic or dead-letter storage.
- * </p>
+ * <p>Verifies that the server-to-server security boundary fails closed: unverified, missing, blank,
+ * or tampered webhooks must NEVER invoke webhook business logic or dead-letter storage.
  */
 @WebMvcTest(PlaidController.class)
-@Import({ SecurityConfig.class, JwtAuthenticationFilter.class, JsonAuthenticationEntryPoint.class, JwtService.class })
-@ImportAutoConfiguration({ ServletWebSecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class })
+@Import({
+  SecurityConfig.class,
+  JwtAuthenticationFilter.class,
+  JsonAuthenticationEntryPoint.class,
+  JwtService.class
+})
+@ImportAutoConfiguration({
+  ServletWebSecurityAutoConfiguration.class,
+  SecurityFilterAutoConfiguration.class
+})
 @TestPropertySource(properties = "app.jwt.secret-key=test-secret-key-test-secret-key-1234567890")
 class PlaidWebhookSecurityTest {
 
-    private static final String WEBHOOK_URI = "/api/plaid/webhook";
-    private static final String WEBHOOK_URI_TRAILING_SLASH = "/api/plaid/webhook/";
-    private static final String PLAID_VERIFICATION_HEADER = "Plaid-Verification";
+  private static final String WEBHOOK_URI = "/api/plaid/webhook";
+  private static final String WEBHOOK_URI_TRAILING_SLASH = "/api/plaid/webhook/";
+  private static final String PLAID_VERIFICATION_HEADER = "Plaid-Verification";
 
-    private static final String SAMPLE_PAYLOAD = """
-            {"webhook_type":"TRANSACTIONS","webhook_code":"SYNC_UPDATES_AVAILABLE","item_id":"item-1"}
-            """;
+  private static final String SAMPLE_PAYLOAD =
+      """
+      {"webhook_type":"TRANSACTIONS","webhook_code":"SYNC_UPDATES_AVAILABLE","item_id":"item-1"}
+      """;
 
-    @MockitoBean
-    private com.fintechapp.fintech_api.repository.UserRepository users;
+  @MockitoBean private com.fintechapp.fintech_api.repository.UserRepository users;
 
-    @Autowired
-    private MockMvc mockMvc;
+  @Autowired private MockMvc mockMvc;
 
-    @MockitoBean
-    private PlaidService plaidService;
+  @MockitoBean private BankConnections connections;
 
-    @MockitoBean
-    private PlaidConnectionService connections;
+  @MockitoBean private PlaidWebhookService webhookService;
 
-    @MockitoBean
-    private PlaidSyncJobService syncJobs;
+  @MockitoBean private PlaidWebhookVerificationService webhookVerificationService;
 
-    @MockitoBean
-    private PlaidWebhookService webhookService;
+  @Test
+  void webhook_missingVerificationHeader_returnsUnauthorizedAndNeverInvokesService()
+      throws Exception {
+    mockMvc
+        .perform(post(WEBHOOK_URI).contentType(MediaType.APPLICATION_JSON).content(SAMPLE_PAYLOAD))
+        .andExpect(status().isUnauthorized());
 
-    @MockitoBean
-    private PlaidWebhookVerificationService webhookVerificationService;
+    verifyNoInteractions(webhookVerificationService);
+    verifyNoInteractions(webhookService);
+  }
 
-    @Test
-    void webhook_missingVerificationHeader_returnsUnauthorizedAndNeverInvokesService() throws Exception {
-        mockMvc.perform(post(WEBHOOK_URI)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(SAMPLE_PAYLOAD))
-                .andExpect(status().isUnauthorized());
-
-        verifyNoInteractions(webhookVerificationService);
-        verifyNoInteractions(webhookService);
-    }
-
-    @Test
-    void webhook_blankVerificationHeader_returnsUnauthorizedAndNeverInvokesService() throws Exception {
-        mockMvc.perform(post(WEBHOOK_URI)
+  @Test
+  void webhook_blankVerificationHeader_returnsUnauthorizedAndNeverInvokesService()
+      throws Exception {
+    mockMvc
+        .perform(
+            post(WEBHOOK_URI)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header(PLAID_VERIFICATION_HEADER, "   ")
                 .content(SAMPLE_PAYLOAD))
-                .andExpect(status().isUnauthorized());
+        .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(webhookVerificationService);
-        verifyNoInteractions(webhookService);
-    }
+    verifyNoInteractions(webhookVerificationService);
+    verifyNoInteractions(webhookService);
+  }
 
-    @Test
-    void webhook_invalidSignature_returnsUnauthorizedAndNeverInvokesService() throws Exception {
-        when(webhookVerificationService.verify(eq("invalid-signature-token"), any())).thenReturn(false);
+  @Test
+  void webhook_invalidSignature_returnsUnauthorizedAndNeverInvokesService() throws Exception {
+    when(webhookVerificationService.verify(eq("invalid-signature-token"), any())).thenReturn(false);
 
-        mockMvc.perform(post(WEBHOOK_URI)
+    mockMvc
+        .perform(
+            post(WEBHOOK_URI)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header(PLAID_VERIFICATION_HEADER, "invalid-signature-token")
                 .content(SAMPLE_PAYLOAD))
-                .andExpect(status().isUnauthorized());
+        .andExpect(status().isUnauthorized());
 
-        verify(webhookVerificationService).verify(eq("invalid-signature-token"), any());
-        verifyNoInteractions(webhookService);
-    }
+    verify(webhookVerificationService).verify(eq("invalid-signature-token"), any());
+    verifyNoInteractions(webhookService);
+  }
 
-    @Test
-    void webhook_validSignature_dispatchesToWebhookService() throws Exception {
-        when(webhookVerificationService.verify(eq("valid-jwt-token"), any())).thenReturn(true);
+  @Test
+  void webhook_validSignature_dispatchesToWebhookService() throws Exception {
+    when(webhookVerificationService.verify(eq("valid-jwt-token"), any())).thenReturn(true);
 
-        mockMvc.perform(post(WEBHOOK_URI)
+    mockMvc
+        .perform(
+            post(WEBHOOK_URI)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header(PLAID_VERIFICATION_HEADER, "valid-jwt-token")
                 .content(SAMPLE_PAYLOAD))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true));
 
-        verify(webhookVerificationService).verify(eq("valid-jwt-token"), any());
-        verify(webhookService).handleWebhook(any());
-    }
+    verify(webhookVerificationService).verify(eq("valid-jwt-token"), any());
+    verify(webhookService).handleWebhook(any());
+  }
 
-    @Test
-    void webhook_trailingSlash_missingHeader_returnsUnauthorized() throws Exception {
-        mockMvc.perform(post(WEBHOOK_URI_TRAILING_SLASH)
+  @Test
+  void webhook_trailingSlash_missingHeader_returnsUnauthorized() throws Exception {
+    mockMvc
+        .perform(
+            post(WEBHOOK_URI_TRAILING_SLASH)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(SAMPLE_PAYLOAD))
-                .andExpect(status().isUnauthorized());
+        .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(webhookVerificationService);
-        verifyNoInteractions(webhookService);
-    }
+    verifyNoInteractions(webhookVerificationService);
+    verifyNoInteractions(webhookService);
+  }
 
-    @Test
-    void webhook_trailingSlash_validSignature_dispatchesToWebhookService() throws Exception {
-        when(webhookVerificationService.verify(eq("valid-jwt-token"), any())).thenReturn(true);
+  @Test
+  void webhook_trailingSlash_validSignature_dispatchesToWebhookService() throws Exception {
+    when(webhookVerificationService.verify(eq("valid-jwt-token"), any())).thenReturn(true);
 
-        mockMvc.perform(post(WEBHOOK_URI_TRAILING_SLASH)
+    mockMvc
+        .perform(
+            post(WEBHOOK_URI_TRAILING_SLASH)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header(PLAID_VERIFICATION_HEADER, "valid-jwt-token")
                 .content(SAMPLE_PAYLOAD))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true));
 
-        verify(webhookVerificationService).verify(eq("valid-jwt-token"), any());
-        verify(webhookService).handleWebhook(any());
-    }
+    verify(webhookVerificationService).verify(eq("valid-jwt-token"), any());
+    verify(webhookService).handleWebhook(any());
+  }
 
-    @Test
-    void webhook_validSignature_malformedJsonBody_deadLettersAndAcks200() throws Exception {
-        when(webhookVerificationService.verify(eq("valid-jwt-token"), any())).thenReturn(true);
+  @Test
+  void webhook_validSignature_malformedJsonBody_deadLettersAndAcks200() throws Exception {
+    when(webhookVerificationService.verify(eq("valid-jwt-token"), any())).thenReturn(true);
 
-        mockMvc.perform(post(WEBHOOK_URI)
+    mockMvc
+        .perform(
+            post(WEBHOOK_URI)
                 .contentType(MediaType.APPLICATION_JSON)
                 .header(PLAID_VERIFICATION_HEADER, "valid-jwt-token")
                 .content("{invalid-json-body"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true));
 
-        verify(webhookVerificationService).verify(eq("valid-jwt-token"), any());
-        verify(webhookService).deadLetterWebhook(eq("{invalid-json-body"), any());
-        verify(webhookService, never()).handleWebhook(any());
-    }
+    verify(webhookVerificationService).verify(eq("valid-jwt-token"), any());
+    verify(webhookService).deadLetterWebhook(eq("{invalid-json-body"), any());
+    verify(webhookService, never()).handleWebhook(any());
+  }
 
-    @Test
-    void webhook_unverified_malformedJsonBody_returnsUnauthorizedAndDoesNotDeadLetter() throws Exception {
-        mockMvc.perform(post(WEBHOOK_URI)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{invalid-json-body"))
-                .andExpect(status().isUnauthorized());
+  @Test
+  void webhook_unverified_malformedJsonBody_returnsUnauthorizedAndDoesNotDeadLetter()
+      throws Exception {
+    mockMvc
+        .perform(
+            post(WEBHOOK_URI).contentType(MediaType.APPLICATION_JSON).content("{invalid-json-body"))
+        .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(webhookVerificationService);
-        verifyNoInteractions(webhookService);
-    }
+    verifyNoInteractions(webhookVerificationService);
+    verifyNoInteractions(webhookService);
+  }
 }
