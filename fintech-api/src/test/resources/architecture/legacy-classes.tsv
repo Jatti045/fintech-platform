@@ -28,9 +28,6 @@ com.fintechapp.fintech_api.controller.CategorizationRuleController$Result	Existi
 com.fintechapp.fintech_api.controller.FinancialSummaryController	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 3
 com.fintechapp.fintech_api.controller.HealthController	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 13
 com.fintechapp.fintech_api.controller.InsightController	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 13
-com.fintechapp.fintech_api.controller.PlaidController	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 11
-com.fintechapp.fintech_api.controller.PlaidController$1	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 11
-com.fintechapp.fintech_api.controller.PlaidController$ConnectionCapability	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 11
 com.fintechapp.fintech_api.controller.TransactionController	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 7
 com.fintechapp.fintech_api.controller.UserController	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 13
 com.fintechapp.fintech_api.dto.auth.AuthErrorResponse	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 9
@@ -183,7 +180,6 @@ com.fintechapp.fintech_api.service.FinancialReportService	Existing mixed workflo
 com.fintechapp.fintech_api.service.FinancialReportService$MonthlyFacts	Existing mixed workflow/technical service; migrate owning feature slice	Increment 3
 com.fintechapp.fintech_api.service.FinancialSummaryService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 3
 com.fintechapp.fintech_api.service.IncomeCalculationService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 4
-com.fintechapp.fintech_api.service.InternalTransferReconciliationService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 13
 com.fintechapp.fintech_api.service.MonthlyIncomeService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 4
 com.fintechapp.fintech_api.service.MonthlyInsightService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
 com.fintechapp.fintech_api.service.MonthlyInsightService$Explanation	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
@@ -192,36 +188,8 @@ com.fintechapp.fintech_api.service.PasswordRecoveryService	Existing mixed workfl
 com.fintechapp.fintech_api.service.PasswordRecoveryService$1	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
 com.fintechapp.fintech_api.service.PendingClassificationBridge	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
 com.fintechapp.fintech_api.service.PendingClassificationBridge$Choices	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
-com.fintechapp.fintech_api.service.PlaidCategoryFormatter	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidConnectionService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidConnectionService$Attempt	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidConnectionService$Connection	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
 com.fintechapp.fintech_api.service.PlaidPaginationMutationException	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidRefundDetector	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidRevocationClient	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidRevocationClient$Failure	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidRevocationJobService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidRevocationJobService$Claim	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidRevocationWorker	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidService$1	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidService$PlaidProviderException	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidService$SyncAttempt	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidService$SyncPageResult	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
 com.fintechapp.fintech_api.service.PlaidSyncDeferredException	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidSyncJobService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidSyncJobService$JobClaim	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidSyncJobService$JobStatus	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidSyncJobWorker	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidSyncLeaseStore	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidSyncLockService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidTransactionIngestService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidTransactionIngestService$PlaidTransaction	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidTransactionSyncService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidTransferDetector	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidWebhookService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidWebhookVerificationService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
-com.fintechapp.fintech_api.service.PlaidWebhookVerificationService$CachedKey	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
 com.fintechapp.fintech_api.service.ProfileImageCleanupJobs	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
 com.fintechapp.fintech_api.service.ProfileImageCleanupJobs$Claim	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
 com.fintechapp.fintech_api.service.ProfileImageCleanupWorker	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8

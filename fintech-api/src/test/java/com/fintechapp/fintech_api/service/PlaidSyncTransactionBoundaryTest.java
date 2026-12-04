@@ -11,6 +11,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.User;
@@ -102,7 +105,7 @@ class PlaidSyncTransactionBoundaryTest {
         };
 
     plaidService =
-        new PlaidService(
+        BankingTestWiring.sequence(
             plaidRestClient,
             settings,
             encryptionService,
@@ -111,8 +114,7 @@ class PlaidSyncTransactionBoundaryTest {
             ingestService,
             cacheInvalidator,
             transferReconciliation,
-            Optional.of(txManager),
-            org.mockito.Mockito.mock(PlaidRevocationJobService.class));
+            Optional.of(txManager));
 
     user = new User();
     user.setId("user-1");

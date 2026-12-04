@@ -1,10 +1,12 @@
 package com.fintechapp.fintech_api.service;
 
-import static com.fintechapp.fintech_api.service.PlaidTransferDetector.CREDIT_CARD_PAYMENT;
+import static com.fintechapp.fintech_api.banking.adapters.plaid.PlaidTaxonomy.CREDIT_CARD_PAYMENT;
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.fintechapp.fintech_api.categorization.domain.AccountKind;
-import com.fintechapp.fintech_api.service.PlaidTransactionIngestService.PlaidTransaction;
+import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidTaxonomy;
+import com.fintechapp.fintech_api.banking.domain.ImportedLedgerTreatment;
+import com.fintechapp.fintech_api.banking.domain.ImportedTransaction.AccountKind;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,7 +41,8 @@ class PlaidTransferDetectorTest {
             primary,
             confidence,
             account);
-    return PlaidTransferDetector.isCreditCardPayment(tx, account);
+    return ImportedLedgerTreatment.classify(tx.amount(), tx.evidence(), account, false, false)
+        .repayment();
   }
 
   @Test
@@ -139,12 +142,9 @@ class PlaidTransferDetectorTest {
         classify(-20, "INCOME", CREDIT_CARD_PAYMENT, "HIGH", null, AccountKind.CREDIT_CARD));
     assertFalse(classify(-20, null, CREDIT_CARD_PAYMENT, "HIGH", null, AccountKind.DEPOSITORY));
     assertFalse(classify(20, null, CREDIT_CARD_PAYMENT, "HIGH", null, AccountKind.OTHER));
-    assertEquals(
-        AccountKind.DEPOSITORY, PlaidTransferDetector.readAccountKind("depository", "checking"));
-    assertEquals(
-        AccountKind.CREDIT_CARD, PlaidTransferDetector.readAccountKind("credit", "credit card"));
-    assertEquals(
-        AccountKind.OTHER, PlaidTransferDetector.readAccountKind("loan", "line of credit"));
-    assertNull(PlaidTransferDetector.readAccountKind("credit", null));
+    assertEquals(AccountKind.DEPOSITORY, PlaidTaxonomy.accountKind("depository", "checking"));
+    assertEquals(AccountKind.CREDIT_CARD, PlaidTaxonomy.accountKind("credit", "credit card"));
+    assertEquals(AccountKind.OTHER, PlaidTaxonomy.accountKind("loan", "line of credit"));
+    assertNull(PlaidTaxonomy.accountKind("credit", null));
   }
 }

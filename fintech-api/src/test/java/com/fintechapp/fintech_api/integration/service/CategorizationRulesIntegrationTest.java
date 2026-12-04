@@ -2,6 +2,9 @@ package com.fintechapp.fintech_api.integration.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
 import com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleApplication;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.rules.RuleRequest;
@@ -10,7 +13,6 @@ import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.*;
 import com.fintechapp.fintech_api.repository.*;
 import com.fintechapp.fintech_api.service.*;
-import com.fintechapp.fintech_api.service.PlaidTransactionIngestService.PlaidTransaction;
 import jakarta.persistence.EntityManager;
 import java.time.*;
 import java.util.*;

@@ -27,6 +27,19 @@ class ArchitecturePolicyTest {
   static void compileFixtures() throws IOException {
     Map<String, String> sources =
         Map.ofEntries(
+            Map.entry("banking.adapters.plaid.Provider", "public class Provider {}"),
+            Map.entry(
+                "banking.infrastructure.web.PlaidController",
+                "public class PlaidController {"
+                    + " architecturefixtures.banking.adapters.plaid.Provider provider; }"),
+            Map.entry(
+                "banking.infrastructure.sync.PlaidSyncJobWorker",
+                "public class PlaidSyncJobWorker {"
+                    + " architecturefixtures.banking.adapters.plaid.Provider provider; }"),
+            Map.entry(
+                "service.UserService",
+                "public class UserService { architecturefixtures.banking.adapters.plaid.Provider"
+                    + " provider; }"),
             Map.entry(
                 "service.CompatibilityFacade",
                 "public class CompatibilityFacade {"
@@ -216,6 +229,13 @@ class ArchitecturePolicyTest {
   @Test
   void controllersCannotAccessDaosDirectly() {
     rejects("CONTROLLER_PERSISTENCE", "bad.infrastructure.web.DirectDaoEndpoint");
+  }
+
+  @Test
+  void bankingEntrypointsCannotReachProviderImplementations() {
+    rejects("BANKING_ENTRY_POINT", "banking.infrastructure.web.PlaidController");
+    rejects("BANKING_ENTRY_POINT", "banking.infrastructure.sync.PlaidSyncJobWorker");
+    rejects("BANKING_ENTRY_POINT", "service.UserService");
   }
 
   @Test

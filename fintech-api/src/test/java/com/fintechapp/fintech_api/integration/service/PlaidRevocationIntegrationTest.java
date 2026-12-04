@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.integration.service;
 
+import static com.fintechapp.fintech_api.banking.infrastructure.web.BankingHttpErrors.translate;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -7,6 +8,17 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcBankConnectionStore;
+import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidRevocationJobService;
+import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidSyncJobService;
+import com.fintechapp.fintech_api.banking.application.ManageBankConnections;
+import com.fintechapp.fintech_api.banking.application.api.BankConnections;
+import com.fintechapp.fintech_api.banking.domain.ConnectionAccess;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidRevocationWorker;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLockService;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
@@ -16,6 +28,7 @@ import com.fintechapp.fintech_api.model.TransactionType;
 import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import com.fintechapp.fintech_api.service.*;
+import com.fintechapp.fintech_api.service.BankingTestWiring;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -53,6 +66,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
       new PlaidSettings(
           "client", "secret", "https://sandbox.plaid.com", "", List.of("US"), "en", null);
   @Autowired private PlaidService plaid;
+  @Autowired private BankConnections bankConnections;
   @Autowired private UserService users;
   @Autowired private PlaidItemRepository items;
   @Autowired private PlaidRevocationJobService jobs;
@@ -133,7 +147,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
     PlaidItem second = item("access-sandbox-second");
     items.markRequiresReauth(second.getItemId(), PlaidItemStatus.REQUIRES_REAUTH, Instant.now());
     PlaidItem earlier = item("access-sandbox-earlier-disconnect");
-    plaid.disconnectItem(auth, earlier.getId());
+    bankConnections.disconnect(auth.userId(), earlier.getId());
     syncJobs.requestSync(first.getItemId(), true);
     var budget = createBudget(user, "Food", 100, Instant.parse("2026-10-01T00:00:00Z"));
     createTransaction(
@@ -189,7 +203,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
   @Test
   void outagePersistsRetryAndFreshWorkerCompletesAfterRestart() {
     PlaidItem item = item("access-sandbox-restart");
-    plaid.disconnectItem(auth, item.getId());
+    bankConnections.disconnect(auth.userId(), item.getId());
     var builder = RestClient.builder().baseUrl(SETTINGS.baseUrl());
     var server = MockRestServiceServer.bindTo(builder).build();
     server
@@ -223,7 +237,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
   @ValueSource(booleans = {false, true})
   void alreadyRemovedIsConfirmedButAmbiguousInvalidTokenIsRetained(boolean removed) {
     PlaidItem item = item("access-sandbox-already-removed");
-    plaid.disconnectItem(auth, item.getId());
+    bankConnections.disconnect(auth.userId(), item.getId());
     var builder = RestClient.builder().baseUrl(SETTINGS.baseUrl());
     var server = MockRestServiceServer.bindTo(builder).build();
     String code = removed ? "ITEM_NOT_FOUND" : "INVALID_ACCESS_TOKEN";
@@ -251,7 +265,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
             new TransactionTemplate(manager)
                 .executeWithoutResult(s -> {
                   if (accountDeletion) users.deleteAccount(user.getId(), auth);
-                  else plaid.disconnectItem(auth, item.getId());
+                  else bankConnections.disconnect(auth.userId(), item.getId());
                   throw new IllegalStateException("simulate failure before commit");
                 }));
     assertTrue(userRepository.existsById(user.getId()));
@@ -263,7 +277,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
   @Test
   void concurrentClaimsAndExpiredLeasesAreFencedAcrossInstances() throws Exception {
     PlaidItem item = item("access-sandbox-lease");
-    plaid.disconnectItem(auth, item.getId());
+    bankConnections.disconnect(auth.userId(), item.getId());
     var other = new PlaidRevocationJobService(jdbc);
     var pool = Executors.newFixedThreadPool(2);
     CountDownLatch start = new CountDownLatch(1);
@@ -320,7 +334,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
       due(item);
     }
     assertEquals(item.getAccessTokenEncrypted(), row(item).get("access_token_encrypted"));
-    plaid.disconnectItem(auth, item.getId());
+    bankConnections.disconnect(auth.userId(), item.getId());
     var finalAttempt = jobs.claimNext().orElseThrow();
     assertEquals(13, finalAttempt.attemptCount());
     assertTrue(jobs.complete(finalAttempt));
@@ -359,7 +373,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
                   item.getItemId(), "worker", new PlaidService.SyncAttempt()));
       assertTrue(requested.await(10, TimeUnit.SECONDS));
       if (accountDeletion) users.deleteAccount(user.getId(), auth);
-      else plaid.disconnectItem(auth, item.getId());
+      else bankConnections.disconnect(auth.userId(), item.getId());
       release.countDown();
       assertInstanceOf(
           ResponseStatusException.class,
@@ -396,7 +410,8 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
     var connection = connection(builder.build(), syncJobs);
     var pool = Executors.newFixedThreadPool(2);
     try {
-      var registration = pool.submit(() -> connection.connect(auth, publicToken));
+      var registration =
+          pool.submit(() -> translate(() -> connection.connect(auth.userId(), publicToken)));
       assertTrue(exchanged.await(10, TimeUnit.SECONDS));
       var deletion = pool.submit(() -> users.deleteAccount(user.getId(), auth));
       deletion.get(5, TimeUnit.SECONDS);
@@ -432,16 +447,19 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
     var connection = connection(builder.build(), syncJobs);
     var pool = Executors.newSingleThreadExecutor();
     try {
-      var first = pool.submit(() -> connection.connect(auth, publicToken));
+      var first =
+          pool.submit(() -> translate(() -> connection.connect(auth.userId(), publicToken)));
       assertTrue(requested.await(5, TimeUnit.SECONDS));
       assertEquals(
           HttpStatus.CONFLICT,
-          assertThrows(ResponseStatusException.class, () -> connection.connect(auth, publicToken))
+          assertThrows(
+                  ResponseStatusException.class,
+                  () -> translate(() -> connection.connect(auth.userId(), publicToken)))
               .getStatusCode());
       release.countDown();
       var committed = first.get(5, TimeUnit.SECONDS);
-      var replay = connection.connect(auth, publicToken);
-      assertEquals(committed.item().getId(), replay.item().getId());
+      var replay = translate(() -> connection.connect(auth.userId(), publicToken));
+      assertEquals(committed.id(), replay.id());
       assertEquals("QUEUED", replay.sync().status());
       assertEquals(
           1L,
@@ -476,14 +494,18 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
     var connection = connection(builder.build(), queue);
     assertEquals(
         HttpStatus.SERVICE_UNAVAILABLE,
-        assertThrows(ResponseStatusException.class, () -> connection.connect(auth, publicToken))
+        assertThrows(
+                ResponseStatusException.class,
+                () -> translate(() -> connection.connect(auth.userId(), publicToken)))
             .getStatusCode());
     assertTrue(items.findByItemId(remoteId).isEmpty());
     assertTrue(syncJobs.statusForItem(remoteId).isEmpty());
     assertCompensation(remoteId);
     assertEquals(
         HttpStatus.CONFLICT,
-        assertThrows(ResponseStatusException.class, () -> connection.connect(auth, publicToken))
+        assertThrows(
+                ResponseStatusException.class,
+                () -> translate(() -> connection.connect(auth.userId(), publicToken)))
             .getStatusCode());
     server.verify();
   }
@@ -502,7 +524,9 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
     var server = MockRestServiceServer.bindTo(builder).build();
     var connection = connection(builder.build(), syncJobs);
     var error =
-        assertThrows(ResponseStatusException.class, () -> connection.connect(auth, publicToken));
+        assertThrows(
+            ResponseStatusException.class,
+            () -> translate(() -> connection.connect(auth.userId(), publicToken)));
     assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
     server.verify();
   }
@@ -516,9 +540,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
       var error =
           assertThrows(
               ResponseStatusException.class,
-              () ->
-                  plaid.disconnectItem(
-                      new AuthenticatedUser(other.getId(), other.getEmail(), 0L), item.getId()));
+              () -> translate(() -> bankConnections.disconnect(other.getId(), item.getId())));
       assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
       assertTrue(items.existsById(item.getId()));
       assertEquals(0, count(item));
@@ -535,7 +557,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
         () -> {
           await(start);
           try {
-            plaid.disconnectItem(auth, item.getId());
+            bankConnections.disconnect(auth.userId(), item.getId());
             return 200;
           } catch (ResponseStatusException ex) {
             return ex.getStatusCode().value();
@@ -559,13 +581,14 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
   @Test
   void executorRejectionPersistsRetryAndReleasesLocalWorkerSlot() {
     PlaidItem item = item("access-sandbox-rejected-execution");
-    plaid.disconnectItem(auth, item.getId());
+    bankConnections.disconnect(auth.userId(), item.getId());
     var builder = RestClient.builder().baseUrl(SETTINGS.baseUrl());
     var server = MockRestServiceServer.bindTo(builder).build();
     var worker =
         new PlaidRevocationWorker(
             jobs,
-            new PlaidRevocationClient(builder.build(), SETTINGS, encryption),
+            BankingTestWiring.revocation(builder.build(), SETTINGS),
+            encryption,
             task -> {
               throw new org.springframework.core.task.TaskRejectedException("capacity exhausted");
             });
@@ -608,12 +631,15 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
 
   private PlaidRevocationWorker worker(RestClient client, PlaidRevocationJobService service) {
     return new PlaidRevocationWorker(
-        service, new PlaidRevocationClient(client, SETTINGS, encryption), Runnable::run);
+        service, BankingTestWiring.revocation(client, SETTINGS), encryption, Runnable::run);
   }
 
-  private PlaidConnectionService connection(RestClient client, PlaidSyncJobService queue) {
-    return new PlaidConnectionService(
-        service(client), encryption, items, userRepository, queue, jdbc, manager);
+  private BankConnections connection(RestClient client, PlaidSyncJobService queue) {
+    return new ManageBankConnections(
+        BankingTestWiring.gateway(client, SETTINGS),
+        new JdbcBankConnectionStore(
+            encryption, items, userRepository, queue, jobs, transfers, jdbc, manager),
+        new ConnectionAccess(true, null));
   }
 
   private void assertCompensation(String remoteId) {
@@ -633,7 +659,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
   }
 
   private PlaidService service(RestClient client) {
-    return new PlaidService(
+    return BankingTestWiring.sequence(
         client,
         SETTINGS,
         encryption,
@@ -642,8 +668,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
         ingest,
         cache,
         transfers,
-        Optional.of(manager),
-        jobs);
+        Optional.of(manager));
   }
 
   private static void await(CountDownLatch latch) {

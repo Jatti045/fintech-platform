@@ -10,6 +10,7 @@ import { plaidAPI } from "@/api/plaid";
 import type { IPlaidItem, PlaidItemStatus } from "@/types/plaid/types";
 import { extractErrorMessage } from "@/utils/extractErrorMessage";
 import { logger } from "@/utils/logger";
+import { sessionGeneration } from "@/utils/session";
 
 export interface PlaidState {
   items: IPlaidItem[];
@@ -20,6 +21,8 @@ export interface PlaidState {
   reauthingItemId: string | null;
   error: string | null;
   lastFetchedAt: string | null;
+  fetchRequestId: string | null;
+  repairRequestId: string | null;
 }
 
 const initialState: PlaidState = {
@@ -29,16 +32,21 @@ const initialState: PlaidState = {
   reauthingItemId: null,
   error: null,
   lastFetchedAt: null,
+  fetchRequestId: null,
+  repairRequestId: null,
 };
 
 /** Refreshes the user's linked bank connections (status, sync health). */
 export const fetchPlaidItems = createAsyncThunk(
   "plaid/fetchItems",
-  async (_, { rejectWithValue, getState, dispatch }) => {
+  async (_, { rejectWithValue, getState, dispatch, requestId }) => {
+    const generation = sessionGeneration();
     try {
       const previous = (getState() as { plaid?: { items: IPlaidItem[] } }).plaid?.items ?? [];
       const response = await plaidAPI.fetchItems();
-      if (response.data.items.some(item => item.lastSyncedAt && previous.find(p => p.id === item.id)?.lastSyncedAt !== item.lastSyncedAt)) {
+      const current = (getState() as { plaid?: PlaidState }).plaid?.fetchRequestId;
+      if (generation === sessionGeneration() && current === requestId
+        && response.data.items.some(item => item.lastSyncedAt && previous.find(p => p.id === item.id)?.lastSyncedAt !== item.lastSyncedAt)) {
         dispatch(api.util.invalidateTags([{ type: "Summary", id: "reports" }, { type: "Categories" }]));
       }
       return response.data.items;
@@ -103,11 +111,14 @@ const plaidSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchPlaidItems.pending, (state) => {
+      .addCase(fetchPlaidItems.pending, (state, action) => {
+        state.fetchRequestId = action.meta.requestId;
         state.isLoading = true;
         state.error = null;
       })
       .addCase(fetchPlaidItems.fulfilled, (state, action) => {
+        if (state.fetchRequestId !== action.meta.requestId) return;
+        state.fetchRequestId = null;
         state.isLoading = false;
         state.items = action.payload;
         state.lastFetchedAt = new Date().toISOString();
@@ -121,14 +132,19 @@ const plaidSlice = createSlice({
         }
       })
       .addCase(fetchPlaidItems.rejected, (state, action) => {
+        if (state.fetchRequestId !== action.meta.requestId) return;
+        state.fetchRequestId = null;
         state.isLoading = false;
         state.error = (action.payload as string) || "Failed to load bank connections";
         logger.error("plaidSlice", state.error);
       })
       .addCase(completeReauth.pending, (state, action) => {
+        state.repairRequestId = action.meta.requestId;
         state.reauthingItemId = action.meta.arg ?? null;
       })
       .addCase(completeReauth.fulfilled, (state, action) => {
+        if (state.repairRequestId !== action.meta.requestId) return;
+        state.repairRequestId = null;
         state.reauthingItemId = null;
         const item = state.items.find((it) => it.id === action.payload);
         if (item) {
@@ -136,7 +152,9 @@ const plaidSlice = createSlice({
           item.reauthRequestedAt = null;
         }
       })
-      .addCase(completeReauth.rejected, (state) => {
+      .addCase(completeReauth.rejected, (state, action) => {
+        if (state.repairRequestId !== action.meta.requestId) return;
+        state.repairRequestId = null;
         state.reauthingItemId = null;
       })
       .addCase(triggerManualSync.pending, (state, action) => {

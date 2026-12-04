@@ -11,13 +11,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fintechapp.fintech_api.banking.domain.ImportedLedgerTreatment;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
-import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import com.fintechapp.fintech_api.repository.UserRepository;
-import com.fintechapp.fintech_api.service.PlaidTransactionIngestService.PlaidTransaction;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Verifies the production classification wiring: a raw Plaid /transactions/sync payload is mapped
- * by {@link PlaidService} through {@link PlaidTransferDetector} into {@link PlaidTransaction}
+ * by {@link PlaidService} through {@link ImportedLedgerTreatment} into {@link PlaidTransaction}
  * records whose {@code transfer} flag is correct before it reaches the persistence layer.
  *
  * <p>This is the layer the payroll bug lived in: the detector result must flow into the stored
@@ -67,12 +70,13 @@ class PlaidServiceTest {
   @Mock private InternalTransferReconciliationService transferReconciliation;
 
   private PlaidService service;
+  private PlaidSettings settings;
   private User user;
   private PlaidItem item;
 
   @BeforeEach
   void setUp() {
-    PlaidSettings settings =
+    settings =
         new PlaidSettings(
             "client-id",
             "secret",
@@ -82,7 +86,7 @@ class PlaidServiceTest {
             "en",
             null);
     service =
-        new PlaidService(
+        BankingTestWiring.sequence(
             plaidRestClient,
             settings,
             encryptionService,
@@ -91,7 +95,7 @@ class PlaidServiceTest {
             ingestService,
             cacheInvalidator,
             transferReconciliation,
-            mock(PlaidRevocationJobService.class));
+            Optional.empty());
 
     user = new User();
     user.setId("user-1");
@@ -172,7 +176,7 @@ class PlaidServiceTest {
     ArgumentCaptor<List<PlaidTransaction>> captured = ArgumentCaptor.forClass(List.class);
     verify(ingestService).upsertAddedBatch(any(), captured.capture());
     assertEquals("refund", captured.getValue().get(0).transactionCode());
-    assertTrue(PlaidRefundDetector.isRefund(captured.getValue().get(0)));
+    assertTrue(captured.getValue().get(0).evidence().refund());
     verify(cacheInvalidator).evictFinancialDataAfterCommit("user-1");
   }
 
@@ -332,9 +336,12 @@ class PlaidServiceTest {
     assertEquals("VERY_HIGH", payment.pfcConfidence());
     assertEquals("transfer", payment.transactionCode());
     assertEquals(
-        com.fintechapp.fintech_api.categorization.domain.AccountKind.CREDIT_CARD,
+        com.fintechapp.fintech_api.banking.domain.ImportedTransaction.AccountKind.CREDIT_CARD,
         payment.accountKind());
-    assertTrue(PlaidTransferDetector.isCreditCardPayment(payment, payment.accountKind()));
+    assertTrue(
+        ImportedLedgerTreatment.classify(
+                payment.amount(), payment.evidence(), payment.accountKind(), false, false)
+            .repayment());
 
     // TEST 5 — REAL EXPENSE (ordinary purchase) → not a transfer.
     assertFalse(txById(added, "buy-1").transfer());
@@ -574,15 +581,6 @@ class PlaidServiceTest {
 
   @Test
   void createUpdateLinkToken_buildsUpdateModeBodyWithoutProducts() throws Exception {
-    // owned item with an encrypted access token, resolved by internal id
-    PlaidItem owned = new PlaidItem();
-    owned.setItemId("plaid-item-1");
-    owned.setAccessTokenEncrypted("encrypted");
-    owned.setUser(user);
-    when(plaidItemRepository.findByIdAndUser_Id("internal-id", "user-1"))
-        .thenReturn(Optional.of(owned));
-    when(encryptionService.decrypt("encrypted")).thenReturn(ACCESS_TOKEN);
-
     RestClient.RequestBodyUriSpec postSpec = mock(RestClient.RequestBodyUriSpec.class);
     RestClient.RequestBodySpec bodySpec = mock(RestClient.RequestBodySpec.class);
     RestClient.ResponseSpec responseSpec = mock(RestClient.ResponseSpec.class);
@@ -595,8 +593,11 @@ class PlaidServiceTest {
         .thenReturn(json("{\"link_token\":\"link-update-123\"}"));
 
     String linkToken =
-        service.createUpdateLinkToken(
-            new AuthenticatedUser("user-1", "user@example.com", 1L), "internal-id");
+        BankingTestWiring.gateway(plaidRestClient, settings)
+            .startRepair(
+                "user-1",
+                new com.fintechapp.fintech_api.banking.domain.BankCredential(ACCESS_TOKEN))
+            .token();
 
     assertEquals("link-update-123", linkToken);
 

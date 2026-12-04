@@ -127,6 +127,9 @@ final class ArchitecturePolicy {
             add(result, "FEATURE_ENCAPSULATION", edge.getDescription());
           }
         }
+        if (bypassesBankingBoundary(type, target)) {
+          add(result, "BANKING_ENTRY_POINT", edge.getDescription());
+        }
         boolean controller =
             type.isAnnotatedWith("org.springframework.web.bind.annotation.RestController")
                 || type.isAnnotatedWith("org.springframework.stereotype.Controller");
@@ -204,6 +207,26 @@ final class ArchitecturePolicy {
     }
     result.addAll(cycles(classes));
     return result;
+  }
+
+  private boolean bypassesBankingBoundary(JavaClass type, JavaClass target) {
+    String caller = type.getName();
+    boolean entryPoint =
+        caller.startsWith(root + ".banking.infrastructure.web.PlaidController")
+            || caller.startsWith(root + ".banking.infrastructure.sync.PlaidSyncJobWorker")
+            || caller.startsWith(root + ".banking.infrastructure.sync.PlaidRevocationWorker")
+            || caller.equals(root + ".service.UserService")
+            || caller.equals(root + ".service.TransactionService")
+            || caller.equals(root + ".service.CategorizationRuleService");
+    if (!entryPoint) return false;
+
+    String dependency = target.getName();
+    if (caller.startsWith(root + ".banking.infrastructure.web.PlaidController")
+        && dependency.equals(root + ".banking.application.ports.ProviderFailure")) return true;
+    return dependency.startsWith(root + ".banking.adapters.")
+        || dependency.startsWith(root + ".banking.infrastructure.ledger.")
+        || dependency.equals(root + ".repository.PlaidItemRepository")
+        || dependency.equals(root + ".banking.infrastructure.sync.PlaidService");
   }
 
   private void add(Set<String> result, String rule, String detail) {

@@ -17,13 +17,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidCategoryFormatter;
+import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidTaxonomy;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
 import com.fintechapp.fintech_api.model.Budget;
 import com.fintechapp.fintech_api.model.Transaction;
 import com.fintechapp.fintech_api.model.TransactionType;
 import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.BudgetRepository;
 import com.fintechapp.fintech_api.repository.TransactionRepository;
-import com.fintechapp.fintech_api.service.PlaidTransactionIngestService.PlaidTransaction;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -79,7 +82,9 @@ class PlaidTransactionIngestServiceTest {
             budgetRepository,
             categoryFormatter,
             jdbcTemplate,
-            currencyConversionService);
+            currencyConversionService,
+            null,
+            null);
     lenient()
         .when(
             currencyConversionService.convert(
@@ -328,7 +333,7 @@ class PlaidTransactionIngestServiceTest {
             null,
             "account",
             "item",
-            PlaidTransferDetector.CREDIT_CARD_PAYMENT));
+            PlaidTaxonomy.CREDIT_CARD_PAYMENT));
 
     List<Object> args = capturedInsertArgs();
     assertEquals(amount > 0 ? "EXPENSE" : "INCOME", args.get(IDX_TYPE));
@@ -578,7 +583,7 @@ class PlaidTransactionIngestServiceTest {
             null,
             "account",
             "item",
-            PlaidTransferDetector.CREDIT_CARD_PAYMENT);
+            PlaidTaxonomy.CREDIT_CARD_PAYMENT);
 
     upsert(payment);
     upsert(payment);
@@ -604,7 +609,7 @@ class PlaidTransactionIngestServiceTest {
             null,
             "account",
             "item",
-            PlaidTransferDetector.CREDIT_CARD_PAYMENT,
+            PlaidTaxonomy.CREDIT_CARD_PAYMENT,
             false,
             null,
             null,

@@ -5,12 +5,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+import com.fintechapp.fintech_api.banking.adapters.persistence.JpaSyncConnectionState;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
+import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLockService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidTransactionSyncService;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import com.fintechapp.fintech_api.service.*;
+import com.fintechapp.fintech_api.service.BankingTestWiring;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -316,7 +323,9 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                 };
               },
               List.of("C0", "C1", "C0", "R1"));
-      var driver = new PlaidTransactionSyncService(items, fetcher, leases);
+      var driver =
+          new PlaidTransactionSyncService(
+              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000);
       driver.syncItemAsync(item.getItemId());
       assertEquals(4, responses.get());
       PlaidItem current = items.findById(item.getId()).orElseThrow();
@@ -363,7 +372,9 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                           "removed":[{"transaction_id":"removed"},{"transaction_id":"pending"}]
                           """),
               List.of("C_FINAL", "REPLAY1"));
-      new PlaidTransactionSyncService(items, replay, leases).syncItemAsync(item.getItemId());
+      new PlaidTransactionSyncService(
+              new JpaSyncConnectionState(items), replay, leases, 30_000, 120_000)
+          .syncItemAsync(item.getItemId());
       assertEquals(
           3,
           jdbc.queryForObject(
@@ -424,7 +435,9 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                 };
               },
               List.of("C0", "C1", "C0"));
-      new PlaidTransactionSyncService(items, fetcher, leases).syncItemAsync(item.getItemId());
+      new PlaidTransactionSyncService(
+              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
+          .syncItemAsync(item.getItemId());
       assertEquals(3, responses.get());
       PlaidItem current = items.findById(item.getId()).orElseThrow();
       assertEquals("C_NEW", current.getCursor());
@@ -452,14 +465,18 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                 throw paginationMutation();
               },
               java.util.Collections.nCopies(4, "C0"));
-      new PlaidTransactionSyncService(items, fetcher, leases).syncItemAsync(item.getItemId());
+      new PlaidTransactionSyncService(
+              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
+          .syncItemAsync(item.getItemId());
       assertEquals(4, responses.get());
       assertEquals("C0", items.findById(item.getId()).orElseThrow().getCursor());
       assertTrue(items.findById(item.getId()).orElseThrow().isSyncError());
       assertTrue(financialState(item).stream().allMatch(List::isEmpty));
       PlaidService retry =
           service(() -> payload("C_FINAL", "\"added\":[],\"modified\":[],\"removed\":[]"), "C0");
-      new PlaidTransactionSyncService(items, retry, leases).syncItemAsync(item.getItemId());
+      new PlaidTransactionSyncService(
+              new JpaSyncConnectionState(items), retry, leases, 30_000, 120_000)
+          .syncItemAsync(item.getItemId());
       assertEquals("C_FINAL", items.findById(item.getId()).orElseThrow().getCursor());
       assertFalse(items.findById(item.getId()).orElseThrow().isSyncError());
     } finally {
@@ -487,7 +504,9 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                 throw new org.springframework.web.client.RestClientException("timeout");
               },
               List.of("C0", "C1"));
-      new PlaidTransactionSyncService(items, fetcher, leases).syncItemAsync(item.getItemId());
+      new PlaidTransactionSyncService(
+              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
+          .syncItemAsync(item.getItemId());
       assertEquals(2, responses.get());
       PlaidItem current = items.findById(item.getId()).orElseThrow();
       assertEquals("C0", current.getCursor());
@@ -518,7 +537,9 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                     "PAGE" + page, page < 51, "\"added\":[],\"modified\":[],\"removed\":[]");
               },
               inputs);
-      new PlaidTransactionSyncService(items, fetcher, leases).syncItemAsync(item.getItemId());
+      new PlaidTransactionSyncService(
+              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
+          .syncItemAsync(item.getItemId());
       assertEquals(51, responses.get());
       PlaidItem current = items.findById(item.getId()).orElseThrow();
       assertEquals("PAGE51", current.getCursor());
@@ -595,7 +616,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
     when(result.body(JsonNode.class)).thenAnswer(inv -> response.call());
     EncryptionService encryption = mock(EncryptionService.class);
     when(encryption.decrypt("encrypted")).thenReturn("access-token");
-    return new PlaidService(
+    return BankingTestWiring.sequence(
         client,
         new PlaidSettings(
             "client",
@@ -611,8 +632,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
         ingest,
         cache,
         transfers,
-        Optional.of(transactionManager),
-        mock(PlaidRevocationJobService.class));
+        Optional.of(transactionManager));
   }
 
   private List<List<Map<String, Object>>> financialState(PlaidItem item) {
