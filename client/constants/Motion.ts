@@ -8,7 +8,7 @@ const reduceMotion = ReduceMotion.System;
 export const MOTION = {
   press: { duration: BRAND.motion.press, easing: arrive, reduceMotion },
   release: { duration: BRAND.motion.feedback, easing: arrive, reduceMotion },
-  appearance: { duration: 420, easing: travel, reduceMotion },
+  appearance: { duration: 720, easing: travel, reduceMotion },
   cashFlow: { duration: 390, easing: travel, reduceMotion },
   navigation: {
     duration: BRAND.motion.navigation,

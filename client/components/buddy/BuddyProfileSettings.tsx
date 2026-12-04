@@ -31,8 +31,10 @@ function SettingRow({ title, icon, detail, expanded, onPress, trailing }: {
 }) {
   const { THEME } = useTheme();
   const contents = (
-    <>
-      <Feather name={icon} size={18} color={THEME.textSecondary} accessible={false} />
+    <View style={styles.row}>
+      <View style={[styles.icon, { backgroundColor: THEME.subtleSurface }]}>
+        <Feather name={icon} size={18} color={THEME.primary} accessible={false} />
+      </View>
       <View style={styles.copy}>
         <Text style={[TYPE.label, { color: THEME.textPrimary }]}>{title}</Text>
         {detail && <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>{detail}</Text>}
@@ -40,15 +42,15 @@ function SettingRow({ title, icon, detail, expanded, onPress, trailing }: {
       {trailing}
       {onPress && <Feather name={expanded === undefined ? "chevron-right" : expanded ? "chevron-up" : "chevron-down"}
         size={17} color={THEME.textSecondary} accessible={false} />}
-    </>
+    </View>
   );
   return onPress ? (
     <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail}
       accessibilityState={expanded === undefined ? undefined : { expanded }} onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: THEME.surfaceHover }]}>
+      style={({ pressed }) => ({ backgroundColor: pressed ? THEME.surfaceHover : "transparent" })}>
       {contents}
     </Pressable>
-  ) : <View style={styles.row}>{contents}</View>;
+  ) : contents;
 }
 
 type Buddy = NonNullable<ReturnType<typeof useBuddySession>>;
@@ -207,8 +209,9 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0, gap: BRAND.spacing.xs },
   row: {
     minHeight: BRAND.touchTarget, flexDirection: "row", alignItems: "center",
-    gap: BRAND.spacing.md, paddingHorizontal: BRAND.spacing.md, paddingVertical: BRAND.spacing.sm,
+    gap: BRAND.spacing.sm + BRAND.spacing.xs, paddingHorizontal: BRAND.spacing.md, paddingVertical: BRAND.spacing.sm,
   },
+  icon: { width: 36, height: 36, borderRadius: BRAND.radius.input, alignItems: "center", justifyContent: "center" },
   details: { gap: BRAND.spacing.sm },
   inline: { paddingHorizontal: BRAND.spacing.md, paddingBottom: BRAND.spacing.sm, gap: BRAND.spacing.xs },
   model: {

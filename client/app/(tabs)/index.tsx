@@ -54,7 +54,6 @@ export default function Index() {
       loading={home.billsLoading}
       error={home.billsError}
       onRetry={home.retryBills}
-      compact={home.nextBillSoon}
     />
   );
 
