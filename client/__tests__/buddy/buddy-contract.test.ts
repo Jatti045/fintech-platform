@@ -1,6 +1,6 @@
 import { parseCallback, CALLBACK_PATH } from "@/features/buddy/chatgpt-oidc";
 import { readBuddyResponse } from "@/features/buddy/chatgpt-response";
-import { buildBuddyContext } from "@/features/buddy/month-context";
+import { BUDDY_INSTRUCTIONS, buildBuddyContext } from "@/features/buddy/month-context";
 import type { IFinancialReport } from "@/types/financialSummary/types";
 
 const state = "original";
@@ -75,6 +75,20 @@ it("projects only current-month aggregate facts and omits report metadata and id
     categories: [{ name: "Food", netSpent: 115 }], categoriesTruncated: false,
     budgets: [{ name: "Food", limit: 100, spent: 115, remaining: -15 }], budgetsTruncated: false,
   });
+});
+
+it("shares recorded spending and cash flow without implying visibility into unconnected cards", () => {
+  const context = JSON.parse(buildBuddyContext({
+    ...report, transactionCount: 1, grossExpenses: 20, expenseCredits: 0,
+    summary: { ...report.summary, totalAmount: 20, netSpent: 20, netRemaining: 280, actualIncome: 0 },
+    categories: [{ category: "Food", grossExpenses: 20, expenseCredits: 0, netSpent: 20 }],
+    budgets: [{ ...report.budgets[0], spent: 20, remaining: 80 }],
+  }));
+  expect(context).toMatchObject({
+    actualIncome: 0, netSpent: 20, actualIncomeLessNetSpending: -20,
+    budgets: [{ name: "Food", spent: 20, remaining: 80 }],
+  });
+  expect(BUDDY_INSTRUCTIONS).toContain("unconnected cards may be missing");
 });
 
 it("limits category and budget labels and distinguishes absent income from zero", () => {

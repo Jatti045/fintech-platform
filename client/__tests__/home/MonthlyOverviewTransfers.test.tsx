@@ -53,7 +53,7 @@ function bars(transactions: ITransaction[]) {
   return heights;
 }
 
-test("spending trend is unchanged by transfer legs and normal income", () => {
+test("spending trend is unchanged by credit card repayment legs and normal income", () => {
   const purchases = [
     { date: "2025-03-25T12:00:00Z", amount: 10, type: "EXPENSE" },
     { date: "2025-03-26T12:00:00Z", amount: 20, type: "EXPENSE" },
@@ -65,12 +65,14 @@ test("spending trend is unchanged by transfer legs and normal income", () => {
       amount: 500,
       type: "EXPENSE",
       isTransfer: true,
+      isCreditCardPayment: true,
     },
     {
       date: "2025-03-27T12:00:00Z",
       amount: 500,
       type: "INCOME",
       isTransfer: true,
+      isCreditCardPayment: true,
     },
     { date: "2025-03-28T12:00:00Z", amount: 1000, type: "INCOME" },
   ] as ITransaction[];

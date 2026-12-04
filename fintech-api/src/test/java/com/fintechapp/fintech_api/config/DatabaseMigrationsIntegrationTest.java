@@ -54,7 +54,8 @@ class DatabaseMigrationsIntegrationTest {
   void cleanInstallOrdersBothV15ChangesAndValidationDoesNotWrite() {
     Flyway flyway = configuration().load();
     assertThrows(
-        RuntimeException.class, () -> strategy.databaseMigrationStrategy(false, "").migrate(flyway));
+        RuntimeException.class,
+        () -> strategy.databaseMigrationStrategy(false, "").migrate(flyway));
     assertNull(jdbc.queryForObject("SELECT to_regnamespace(?)::text", String.class, schema));
     flyway.migrate();
     var applied =
@@ -64,8 +65,8 @@ class DatabaseMigrationsIntegrationTest {
             .toList();
     assertTrue(applied.indexOf("15") >= 0);
     assertEquals("15.1", applied.get(applied.indexOf("15") + 1));
-    assertEquals("34", applied.get(applied.size() - 1));
-    assertEquals(1, applied.stream().filter("34"::equals).count());
+    assertEquals("35", applied.get(applied.size() - 1));
+    assertEquals(1, applied.stream().filter("35"::equals).count());
     jdbc.update(
         "INSERT INTO "
             + schema
@@ -197,9 +198,8 @@ class DatabaseMigrationsIntegrationTest {
     assertThrows(
         IllegalStateException.class,
         () -> strategy.databaseMigrationStrategy(false, "31").migrate(flyway));
-    // V32 aligns the schema, V33 adds preview ordering, V34 introduces setup.
-    assertEquals(3, flyway.migrate().migrationsExecuted);
-    assertEquals("34", flyway.info().current().getVersion().getVersion());
+    assertEquals(4, flyway.migrate().migrationsExecuted);
+    assertEquals("35", flyway.info().current().getVersion().getVersion());
     strategy.databaseMigrationStrategy(false, "").migrate(flyway);
   }
 
@@ -207,15 +207,19 @@ class DatabaseMigrationsIntegrationTest {
   void baselineOnlyLedgerRequiresExplicitApprovalOfItsVersion() {
     configuration().load().migrate();
     jdbc.execute("DROP TABLE " + schema + ".flyway_schema_history");
-    var flyway = configuration().baselineVersion("34").load();
+    var flyway = configuration().baselineVersion("35").load();
     flyway.baseline();
-    assertThrows(IllegalStateException.class,
+    assertThrows(
+        IllegalStateException.class,
         () -> strategy.databaseMigrationStrategy(false, "").migrate(flyway));
-    assertThrows(IllegalStateException.class,
-        () -> strategy.databaseMigrationStrategy(false, "33").migrate(flyway));
-    strategy.databaseMigrationStrategy(false, "34").migrate(flyway);
-    assertEquals(1, jdbc.queryForObject(
-        "SELECT count(*) FROM " + schema + ".flyway_schema_history", Integer.class));
+    assertThrows(
+        IllegalStateException.class,
+        () -> strategy.databaseMigrationStrategy(false, "34").migrate(flyway));
+    strategy.databaseMigrationStrategy(false, "35").migrate(flyway);
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT count(*) FROM " + schema + ".flyway_schema_history", Integer.class));
   }
 
   @Test

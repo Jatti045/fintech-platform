@@ -195,6 +195,22 @@ function lastTouchableContaining(text: string) {
   return undefined;
 }
 
+test("a credit card payment edit explains spending coverage and has no budget controls", async () => {
+  const { tree } = renderModal({
+    editingTransaction: {
+      id: "payment", name: "Card repayment", date: "2026-02-03", amount: 20,
+      category: "Loan Payments", type: TransactionType.EXPENSE,
+      isTransfer: true, isCreditCardPayment: true,
+    },
+  });
+  await until(() => renderedText("Credit card payment"));
+  expect(renderedText("Purchases on an unconnected card may be missing")).toBe(true);
+  expect(incomeToggle()).toBeUndefined();
+  expect(lastProps(touchableOpacityMock, (p) => p.accessibilityLabel === "Category Groceries")).toBeUndefined();
+  expect(renderedText("spent of")).toBe(false);
+  renderer.act(() => { tree.unmount(); });
+});
+
 describe("TxModal - income transaction creation", () => {
   it("reopens a new transaction with a date inside the selected reporting month", async () => {
     const { tree, store, setOpenSheet } = renderModal();

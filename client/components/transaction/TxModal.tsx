@@ -224,6 +224,8 @@ function TransactionModal({
   }, [txAmount, txCurrency, userCurrency]);
 
   const monthlyIncome = Number(financialSummary?.monthlyIncome ?? 0);
+  const isMovement = Boolean(editingTransaction?.isTransfer);
+  const isBudgetedExpense = !isMovement && type === TransactionType.EXPENSE;
   const currentMonthSpent = Number(financialSummary?.totalAmount ?? 0);
   const pendingAmount = Number(convertedAmountForPreview || 0);
   const projectedSpent =
@@ -267,60 +269,72 @@ function TransactionModal({
       dirty={protectedDirty}
       busy={saving}
     >
-      {/* Type selector — Expense by default, income optional */}
-      <View
-        style={{
-          flexDirection: "row",
-          backgroundColor: THEME.inputBackground,
-          borderRadius: BRAND.radius.input,
-          padding: 4,
-          marginBottom: 6,
-        }}
-      >
-        {[
-          { key: TransactionType.EXPENSE, label: "Expense" },
-          { key: TransactionType.INCOME, label: "Income" },
-        ].map((opt) => {
-          const active = type === opt.key;
-          const activeColor = THEME.primary;
-          return (
-            <TouchableOpacity
-              key={opt.key}
-              onPress={() => {
-                setDirty(true);
-                setType(opt.key);
-              }}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel={`${opt.label} transaction`}
-              accessibilityState={{
-                selected: active,
-                disabled: saving,
-              }}
-              disabled={saving}
-              style={{
-                flex: 1,
-                minHeight: BRAND.touchTarget,
-                justifyContent: "center",
-                paddingVertical: 10,
-                borderRadius: 9,
-                alignItems: "center",
-                backgroundColor: active ? activeColor : "transparent",
-              }}
-            >
-              <Text
+      {isMovement ? (
+        <View style={{ gap: BRAND.spacing.xs, marginBottom: BRAND.spacing.sm }}>
+          <Text style={{ color: THEME.textPrimary, fontWeight: "700" }}>
+            {editingTransaction.isCreditCardPayment ? "Credit card payment" : "Transfer"}
+          </Text>
+          <Text style={{ color: THEME.textSecondary }}>
+            {editingTransaction.isCreditCardPayment
+              ? "Spending includes recorded purchases. Purchases on an unconnected card may be missing."
+              : "Transfers stay in your transaction history and are excluded from spending and income."}
+          </Text>
+        </View>
+      ) : (
+        <View
+          style={{
+            flexDirection: "row",
+            backgroundColor: THEME.inputBackground,
+            borderRadius: BRAND.radius.input,
+            padding: 4,
+            marginBottom: 6,
+          }}
+        >
+          {[
+            { key: TransactionType.EXPENSE, label: "Expense" },
+            { key: TransactionType.INCOME, label: "Income" },
+          ].map((opt) => {
+            const active = type === opt.key;
+            const activeColor = THEME.primary;
+            return (
+              <TouchableOpacity
+                key={opt.key}
+                onPress={() => {
+                  setDirty(true);
+                  setType(opt.key);
+                }}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={`${opt.label} transaction`}
+                accessibilityState={{
+                  selected: active,
+                  disabled: saving,
+                }}
+                disabled={saving}
                 style={{
-                  color: active ? THEME.onPrimary : THEME.textSecondary,
-                  fontWeight: "700",
-                  fontSize: 14,
+                  flex: 1,
+                  minHeight: BRAND.touchTarget,
+                  justifyContent: "center",
+                  paddingVertical: 10,
+                  borderRadius: 9,
+                  alignItems: "center",
+                  backgroundColor: active ? activeColor : "transparent",
                 }}
               >
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+                <Text
+                  style={{
+                    color: active ? THEME.onPrimary : THEME.textSecondary,
+                    fontWeight: "700",
+                    fontSize: 14,
+                  }}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
 
       <View style={{ gap: BRAND.spacing.md }}>
         {/* Name Input (simplified + example) */}
@@ -353,7 +367,7 @@ function TransactionModal({
             keyboardType="decimal-pad"
           />
 
-          {type === TransactionType.EXPENSE && (
+          {isBudgetedExpense && (
             <View
               style={{
                 marginTop: 10,
@@ -512,7 +526,7 @@ function TransactionModal({
         </View>
 
         {/* Category Selector (expenses only — income has no budget) */}
-        {type === TransactionType.EXPENSE && (
+        {isBudgetedExpense && (
           <View>
             <Text style={{ color: THEME.textPrimary }} className="mb-4">
               Category
@@ -788,7 +802,7 @@ function TransactionModal({
                 return;
               }
               if (
-                type === TransactionType.EXPENSE &&
+                isBudgetedExpense &&
                 !txSelectedCategoryAndId?.name
               ) {
                 showAlert({

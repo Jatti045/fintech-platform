@@ -118,6 +118,7 @@ const TransactionRow = React.memo(function TransactionRow({
   const rowDate = useMemo(() => formatRowDate(tx.date), [tx.date]);
 
   const direction = isExpense ? "−" : "+";
+  const movement = tx.isCreditCardPayment ? "Credit card payment" : tx.isTransfer ? "Transfer" : null;
   const amountLabel = `${direction}${formatCurrency(Math.abs(amountToDisplay), currencyToDisplay)}`;
   const tone = tx.isTransfer
     ? THEME.textSecondary
@@ -135,7 +136,7 @@ const TransactionRow = React.memo(function TransactionRow({
           onDelete(tx.id);
         }}
         accessibilityRole="button"
-        accessibilityLabel={`${tx.name}, ${capitalizeFirst(displayCategory)}${tx.isTransfer ? ", Transfer" : ""}, ${amountLabel}, ${rowDate}${originalReference ? `, ${originalReference}` : ""}`}
+        accessibilityLabel={`${tx.name}, ${capitalizeFirst(displayCategory)}${movement ? `, ${movement}` : ""}, ${amountLabel}, ${rowDate}${originalReference ? `, ${originalReference}` : ""}`}
         accessibilityHint="Tap to edit. Long press or swipe to delete."
         accessibilityActions={[
           { name: "activate", label: "Edit transaction" },
@@ -197,7 +198,7 @@ const TransactionRow = React.memo(function TransactionRow({
                 numberOfLines={2}
               >
                 {capitalizeFirst(displayCategory)}
-                {tx.isTransfer ? "  ·  Transfer" : ""} · {rowDate}
+                {movement ? `  ·  ${movement}` : ""} · {rowDate}
               </Text>
             </View>
           </View>

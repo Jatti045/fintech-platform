@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.service;
 
+import com.fintechapp.fintech_api.categorization.domain.AccountKind;
 import com.fintechapp.fintech_api.config.PlaidConfig;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.plaid.PlaidItemResponse;
@@ -258,6 +259,16 @@ public class PlaidService {
             .findById(userId)
             .orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+    Map<String, AccountKind> accountKinds = new HashMap<>();
+    for (JsonNode page : attempt.pages) {
+      for (JsonNode account : nodes(page, "accounts")) {
+        String id = account.path("account_id").asString(null);
+        AccountKind kind =
+            PlaidTransferDetector.readAccountKind(
+                account.path("type").asString(null), account.path("subtype").asString(null));
+        if (StringUtils.hasText(id) && kind != null) accountKinds.put(id, kind);
+      }
+    }
     for (JsonNode page : attempt.pages) {
       ingestService.prepareRates(
           snapshot,
@@ -301,10 +312,12 @@ public class PlaidService {
                 List<PlaidTransaction> added =
                     nodes(stagedPage, "added").stream()
                         .map(node -> toPlaidTransaction(node, managedItem.getItemId()))
+                        .map(tx -> tx.withAccountKind(accountKinds.get(tx.plaidAccountId())))
                         .toList();
                 List<PlaidTransaction> modified =
                     nodes(stagedPage, "modified").stream()
                         .map(node -> toPlaidTransaction(node, managedItem.getItemId()))
+                        .map(tx -> tx.withAccountKind(accountKinds.get(tx.plaidAccountId())))
                         .toList();
                 ingestService.upsertAddedBatch(user, added);
                 for (PlaidTransaction plaidTx : modified) {
@@ -582,13 +595,13 @@ public class PlaidService {
     String category = readCategory(node);
     double amount = node.path("amount").asDouble(0.0);
     Instant date = parseDate(node);
-    boolean transfer = PlaidTransferDetector.isTransfer(node);
     // Plaid's structured account_id identifies which of the user's accounts
     // this transaction belongs to; the item id identifies the connected
     // financial institution. Both are persisted for ownership-based
     // transfer classification.
     String plaidAccountId = node.path("account_id").asText(null);
     String pfcDetailed = readPfcDetailed(node);
+    JsonNode pfc = node.path("personal_finance_category");
 
     return new PlaidTransaction(
         node.path("transaction_id").asText(null),
@@ -596,7 +609,7 @@ public class PlaidService {
         date,
         category,
         amount,
-        transfer,
+        false,
         node.path("iso_currency_code").asText(null),
         node.path("unofficial_currency_code").asText(null),
         plaidAccountId,
@@ -605,7 +618,10 @@ public class PlaidService {
         node.has("pending") ? node.path("pending").asBoolean(false) : null,
         node.path("pending_transaction_id").asText(null),
         parsePostedDate(node),
-        node.path("transaction_code").asText(null));
+        node.path("transaction_code").asText(null),
+        pfc.path("primary").asText(null),
+        pfc.path("confidence_level").asText(null),
+        null);
   }
 
   /**

@@ -87,6 +87,7 @@ export default function RecentTransactions({
           const expense =
             (tx.type ?? "EXPENSE").toUpperCase() === "EXPENSE" && amount >= 0;
           const transfer = !!tx.isTransfer;
+          const activity = tx.isCreditCardPayment ? "Credit card payment" : transfer ? "Transfer" : category;
           const sign = expense ? "−" : "+";
           const color = transfer
             ? THEME.textSecondary
@@ -103,7 +104,7 @@ export default function RecentTransactions({
               onPress={open}
               disabled={!open}
               accessibilityRole={open ? "button" : undefined}
-              accessibilityLabel={`${tx.name || "Transaction"}, ${transfer ? "Transfer" : category}, ${sign}${formatCurrency(Math.abs(amount), currency)}, ${formatTxDate(tx.date)}`}
+              accessibilityLabel={`${tx.name || "Transaction"}, ${activity}, ${sign}${formatCurrency(Math.abs(amount), currency)}, ${formatTxDate(tx.date)}`}
               style={{
                 paddingVertical: 8,
                 minHeight: 56,
@@ -148,7 +149,7 @@ export default function RecentTransactions({
                         marginTop: 2,
                       }}
                     >
-                      {transfer ? "Transfer" : category} ·{" "}
+                      {activity} ·{" "}
                       {formatTxDate(tx.date)}
                     </Text>
                   </View>

@@ -228,11 +228,13 @@ class PlaidServiceTest {
   }
 
   @Test
-  void syncPage_categorySignalsDoNotProveTransfer_forAnyTransaction() throws Exception {
+  void syncPagePassesPaymentEvidenceAndLeavesInternalTransferMatchingToReconciliation()
+      throws Exception {
     JsonNode payload =
         json(
             """
             {
+              "accounts": [{"account_id":"card-123","type":"credit","subtype":"credit card"}],
               "added": [
                 {
                   "transaction_id": "pay-1",
@@ -276,12 +278,15 @@ class PlaidServiceTest {
                 },
                 {
                   "transaction_id": "cc-1",
+                  "account_id": "card-123",
                   "name": "PAYMENT THANK YOU / PAIEMENT T MERCI",
                   "amount": -500.0,
+                  "transaction_code": "transfer",
                   "date": "2026-01-13",
                   "personal_finance_category": {
                     "primary": "LOAN_PAYMENTS",
-                    "detailed": "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" },
+                    "detailed": "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+                    "confidence_level": "VERY_HIGH" },
                   "category": ["Payment", "Credit Card"],
                   "iso_currency_code": "USD"
                 },
@@ -319,15 +324,17 @@ class PlaidServiceTest {
     // Plaid categorized the deposit as TRANSFER_IN / legacy Transfer.
     assertFalse(txById(added, "pay-2").transfer());
 
-    // TEST 3 — TRANSFER_OUT/IN pair: the strict rule requires proving both
-    // accounts belong to the same user at the same institution, which the
-    // app cannot do from category data → safe default (not a transfer).
+    // Coarse categories alone never establish a pair.
     assertFalse(txById(added, "tr-1").transfer());
     assertFalse(txById(added, "tr-2").transfer());
 
-    // TEST 4 — CREDIT CARD PAYMENT: same-institution ownership cannot be
-    // proven → never classified as a transfer by the detector.
-    assertFalse(txById(added, "cc-1").transfer());
+    PlaidTransaction payment = txById(added, "cc-1");
+    assertEquals("VERY_HIGH", payment.pfcConfidence());
+    assertEquals("transfer", payment.transactionCode());
+    assertEquals(
+        com.fintechapp.fintech_api.categorization.domain.AccountKind.CREDIT_CARD,
+        payment.accountKind());
+    assertTrue(PlaidTransferDetector.isCreditCardPayment(payment, payment.accountKind()));
 
     // TEST 5 — REAL EXPENSE (ordinary purchase) → not a transfer.
     assertFalse(txById(added, "buy-1").transfer());

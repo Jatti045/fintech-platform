@@ -96,14 +96,14 @@ export function useTransactionFilters(
       if (filterCategoryId !== "all") {
         if (filterCategoryId === "income") {
           const type = (t.type ?? "").toUpperCase();
-          if (type !== "INCOME") return false;
+          if (t.isTransfer || type !== "INCOME") return false;
         } else if (filterCategoryId === "transfer_out") {
           const cat = String(t.category || "").toLowerCase();
           const name = String(t.name || "").toLowerCase();
           if (
-            !t.isTransfer &&
-            !cat.includes("transfer out") &&
-            !name.includes("transfer out")
+            t.isTransfer
+              ? t.type !== "EXPENSE"
+              : !cat.includes("transfer out") && !name.includes("transfer out")
           ) {
             return false;
           }
@@ -111,9 +111,9 @@ export function useTransactionFilters(
           const cat = String(t.category || "").toLowerCase();
           const name = String(t.name || "").toLowerCase();
           if (
-            !t.isTransfer &&
-            !cat.includes("transfer in") &&
-            !name.includes("transfer in")
+            t.isTransfer
+              ? t.type !== "INCOME"
+              : !cat.includes("transfer in") && !name.includes("transfer in")
           ) {
             return false;
           }

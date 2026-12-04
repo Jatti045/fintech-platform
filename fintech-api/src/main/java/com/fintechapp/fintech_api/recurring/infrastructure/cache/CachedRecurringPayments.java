@@ -9,14 +9,14 @@ import java.util.stream.Collectors;
 import org.springframework.cache.annotation.Cacheable;
 
 public class CachedRecurringPayments {
+  public static final String CACHE_NAME = "recurringPayments-v2";
   private final GetRecurringPayments useCase;
 
   public CachedRecurringPayments(GetRecurringPayments useCase) {
     this.useCase = useCase;
   }
 
-  // Keep the existing cache region, user key, and serialized DTO class names.
-  @Cacheable(cacheNames = "recurringPayments", key = "#userId")
+  @Cacheable(cacheNames = CACHE_NAME, key = "#userId")
   public Data read(String userId) {
     return new Data(
         useCase.execute(userId).stream()

@@ -24,7 +24,9 @@ export default function HomeTransactionDetails({
     transaction.displayCurrency || transaction.baseCurrency || currencyCode;
   const expense = transaction.type === TransactionType.EXPENSE;
   const sign = expense && amount >= 0 ? "−" : "+";
-  const kind = transaction.isTransfer
+  const kind = transaction.isCreditCardPayment
+    ? "Credit card payment"
+    : transaction.isTransfer
     ? "Transfer"
     : expense
       ? amount < 0
@@ -88,6 +90,11 @@ export default function HomeTransactionDetails({
             </Text>
           </View>
         ))}
+        {transaction.isCreditCardPayment && (
+          <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>
+            Spending includes recorded purchases. Purchases on an unconnected card may be missing.
+          </Text>
+        )}
       </View>
     </FundleafSheet>
   );

@@ -21,10 +21,9 @@ export interface ITransaction {
   displayCurrency?: string;
   date: string;
   type: TransactionType;
-  /** True when the transaction moves money between the user's own accounts.
-   *  Such transactions are shown in history but excluded from income/expense
-   *  analytics. */
+  /** Account movements shown in history and excluded from income and spending. */
   isTransfer?: boolean;
+  isCreditCardPayment?: boolean;
   createdAt?: string;
   updatedAt?: string;
   budgetId?: string | null;
@@ -109,6 +108,7 @@ export interface TransactionItem {
   } | null;
   type?: string;
   isTransfer?: boolean;
+  isCreditCardPayment?: boolean;
 }
 
 /** A single day-group for the SectionList. */
