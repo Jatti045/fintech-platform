@@ -3,10 +3,10 @@ package com.fintechapp.fintech_api.service;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidSyncJobService;
+import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidSyncJobs;
 import com.fintechapp.fintech_api.banking.application.ExecuteSyncJob;
 import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncJobWorker;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidTransactionSyncService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncRunner;
 import com.fintechapp.fintech_api.banking.infrastructure.sync.SpringSyncFailurePolicy;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,12 +20,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class PlaidSyncJobWorkerTest {
-  @Mock private PlaidSyncJobService jobs;
-  @Mock private PlaidTransactionSyncService sync;
+  @Mock private JdbcPlaidSyncJobs jobs;
+  @Mock private PlaidSyncRunner sync;
   @Mock private TaskExecutor executor;
   private PlaidSyncJobWorker worker;
-  private final PlaidSyncJobService.JobClaim claim =
-      new PlaidSyncJobService.JobClaim("item-1", 3, 2, "lease-owner");
+  private final JdbcPlaidSyncJobs.JobClaim claim =
+      new JdbcPlaidSyncJobs.JobClaim("item-1", 3, 2, "lease-owner");
 
   @BeforeEach
   void setUp() {

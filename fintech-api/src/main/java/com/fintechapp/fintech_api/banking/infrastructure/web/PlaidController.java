@@ -49,13 +49,13 @@ public class PlaidController {
   private static final String PLAID_VERIFICATION_HEADER = "Plaid-Verification";
 
   private final BankConnections connections;
-  private final PlaidWebhookService webhookService;
+  private final PlaidWebhookEventAdapter webhookService;
   private final PlaidWebhookVerificationService webhookVerificationService;
   private final ObjectMapper objectMapper;
 
   public PlaidController(
       BankConnections connections,
-      PlaidWebhookService webhookService,
+      PlaidWebhookEventAdapter webhookService,
       PlaidWebhookVerificationService webhookVerificationService,
       ObjectMapper objectMapper) {
     this.connections = connections;

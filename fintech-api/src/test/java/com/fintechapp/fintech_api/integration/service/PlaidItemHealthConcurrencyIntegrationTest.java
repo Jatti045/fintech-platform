@@ -11,10 +11,10 @@ import static org.mockito.Mockito.when;
 
 import com.fintechapp.fintech_api.banking.adapters.persistence.JpaSyncConnectionState;
 import com.fintechapp.fintech_api.banking.application.ports.ConnectionStore;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLockService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidTransactionSyncService;
-import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLeaseCoordinator;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncPageBridge;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncRunner;
+import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookEventAdapter;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.PlaidItemStatus;
@@ -41,7 +41,7 @@ class PlaidItemHealthConcurrencyIntegrationTest extends BaseIntegrationTest {
   private static final Instant NEW_SYNC_TIME = Instant.parse("2026-10-01T00:00:00Z");
 
   @Autowired private PlaidItemRepository items;
-  @Autowired private PlaidWebhookService webhooks;
+  @Autowired private PlaidWebhookEventAdapter webhooks;
   @Autowired private ConnectionStore connections;
   @Autowired private PlatformTransactionManager transactionManager;
   @Autowired private JdbcTemplate jdbc;
@@ -147,8 +147,8 @@ class PlaidItemHealthConcurrencyIntegrationTest extends BaseIntegrationTest {
         // Invoke the driver synchronously so the held snapshot and health
         // update share the persistence context; external Plaid/lease calls
         // are mocked, but all health SQL uses the real repository/database.
-        PlaidService fetcher = mock(PlaidService.class);
-        PlaidSyncLockService locks = mock(PlaidSyncLockService.class);
+        PlaidSyncPageBridge fetcher = mock(PlaidSyncPageBridge.class);
+        PlaidSyncLeaseCoordinator locks = mock(PlaidSyncLeaseCoordinator.class);
         when(locks.acquireWithTimeout(any(), any(), any(), any())).thenReturn(true);
         when(locks.extend(any(), any(), any())).thenReturn(true);
         if (operation.equals("SYNC_ERROR")) {
@@ -158,10 +158,9 @@ class PlaidItemHealthConcurrencyIntegrationTest extends BaseIntegrationTest {
         } else {
           when(fetcher.fetchAndApplySyncPage(
                   org.mockito.ArgumentMatchers.eq(item.getItemId()), any(), any()))
-              .thenReturn(new PlaidService.SyncPageResult("C1", false));
+              .thenReturn(new PlaidSyncPageBridge.SyncPageResult("C1", false));
         }
-        new PlaidTransactionSyncService(
-                new JpaSyncConnectionState(items), fetcher, locks, 30_000, 120_000)
+        new PlaidSyncRunner(new JpaSyncConnectionState(items), fetcher, locks, 30_000, 120_000)
             .syncItemAsync(item.getItemId());
       }
     }

@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncPageBridge;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.User;
@@ -61,7 +61,7 @@ class PlaidSyncTransactionBoundaryTest {
 
   @Mock private InternalTransferReconciliationService transferReconciliation;
 
-  private PlaidService plaidService;
+  private PlaidSyncPageBridge plaidService;
   private PlaidItem item;
   private User user;
   private ObjectMapper mapper = new ObjectMapper();
@@ -177,8 +177,9 @@ class PlaidSyncTransactionBoundaryTest {
         .when(ingestService)
         .upsertAddedBatch(any(), any());
 
-    PlaidService.SyncPageResult result =
-        plaidService.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt());
+    PlaidSyncPageBridge.SyncPageResult result =
+        plaidService.fetchAndApplySyncPage(
+            "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt());
 
     // PROOF: HTTP call executed while no database transaction was active
     assertFalse(
@@ -219,7 +220,7 @@ class PlaidSyncTransactionBoundaryTest {
             ResponseStatusException.class,
             () ->
                 plaidService.fetchAndApplySyncPage(
-                    "item-1", "lease-1", new PlaidService.SyncAttempt()));
+                    "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
 
     assertEquals(HttpStatus.BAD_GATEWAY, ex.getStatusCode());
     assertFalse(
@@ -260,7 +261,7 @@ class PlaidSyncTransactionBoundaryTest {
         RuntimeException.class,
         () ->
             plaidService.fetchAndApplySyncPage(
-                "item-1", "lease-1", new PlaidService.SyncAttempt()));
+                "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
 
     assertFalse(
         TransactionSynchronizationManager.isActualTransactionActive(),

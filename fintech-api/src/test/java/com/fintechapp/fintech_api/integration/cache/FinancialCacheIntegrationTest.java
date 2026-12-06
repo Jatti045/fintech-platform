@@ -773,7 +773,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
   private com.fintechapp.fintech_api.service.CategorizationRuleService categorizationRules;
 
   @Autowired
-  private com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleApplication
+  private com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleFacade
       historicalApply;
 
   @Test

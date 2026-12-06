@@ -10,7 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidSyncLeaseStore;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLockService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLeaseCoordinator;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,11 +21,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class PlaidSyncLockServiceTest {
+class PlaidSyncLeaseCoordinatorTest {
 
   @Mock private PlaidItemRepository plaidItemRepository;
 
-  private PlaidSyncLockService lockService;
+  private PlaidSyncLeaseCoordinator lockService;
 
   @BeforeEach
   void setUp() {
@@ -33,7 +33,7 @@ class PlaidSyncLockServiceTest {
     // proxy; here the raw store is sufficient because the repository is a
     // mock and the transaction boundary itself is covered by
     // PlaidSyncDistributedLockIntegrationTest against the real database.
-    lockService = new PlaidSyncLockService(new PlaidSyncLeaseStore(plaidItemRepository));
+    lockService = new PlaidSyncLeaseCoordinator(new PlaidSyncLeaseStore(plaidItemRepository));
   }
 
   @Test
@@ -84,15 +84,15 @@ class PlaidSyncLockServiceTest {
    * Regression test for the production failure.
    *
    * <p>The production root cause was self-invocation: {@link
-   * PlaidSyncLockService#acquireWithTimeout} called its own {@code @Transactional(REQUIRES_NEW)
-   * tryAcquire} via {@code this}, which bypassed the Spring CGLIB proxy (the proxy only intercepts
-   * calls made <em>into</em> the bean, not calls made inside it). The {@code @Modifying} JPQL
-   * update in {@code PlaidItemRepository.acquireSyncLock} then executed with no active transaction,
-   * and Hibernate threw {@code TransactionRequiredException}.
+   * PlaidSyncLeaseCoordinator#acquireWithTimeout} called its own
+   * {@code @Transactional(REQUIRES_NEW) tryAcquire} via {@code this}, which bypassed the Spring
+   * CGLIB proxy (the proxy only intercepts calls made <em>into</em> the bean, not calls made inside
+   * it). The {@code @Modifying} JPQL update in {@code PlaidItemRepository.acquireSyncLock} then
+   * executed with no active transaction, and Hibernate threw {@code TransactionRequiredException}.
    *
    * <p>The fix moves the transactional mutations into a dedicated bean ({@link
-   * PlaidSyncLeaseStore}) that {@code PlaidSyncLockService} calls across a bean boundary, so the
-   * proxy advice always applies.
+   * PlaidSyncLeaseStore}) that {@code PlaidSyncLeaseCoordinator} calls across a bean boundary, so
+   * the proxy advice always applies.
    *
    * <p>This test verifies that {@code tryAcquire} calls through to the repository without throwing
    * {@code TransactionRequiredException}. In the unit-test context the repository is a Mockito mock

@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidRevocationJobService;
+import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidRevocationJobs;
 import com.fintechapp.fintech_api.banking.application.ports.BankRevocationGateway;
 import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidRevocationWorker;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
@@ -54,7 +54,7 @@ class PlaidConnectionAccessIntegrationTest extends BaseIntegrationTest {
   @Autowired private PlaidItemRepository items;
   @Autowired private EncryptionService encryption;
   @Autowired private PlaidSettings settings;
-  @Autowired private PlaidRevocationJobService revocations;
+  @Autowired private JdbcPlaidRevocationJobs revocations;
   @Autowired private BankRevocationGateway revocationClient;
 
   // Each nested test uses committed rows because token exchange forbids an ambient transaction.

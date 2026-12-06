@@ -8,9 +8,9 @@ import static org.mockito.Mockito.*;
 import com.fintechapp.fintech_api.banking.adapters.persistence.JpaSyncConnectionState;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLockService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidTransactionSyncService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLeaseCoordinator;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncPageBridge;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncRunner;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.PlaidItem;
@@ -50,7 +50,7 @@ import tools.jackson.databind.JsonNode;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
   @Autowired private PlaidItemRepository items;
-  @Autowired private PlaidSyncLockService leases;
+  @Autowired private PlaidSyncLeaseCoordinator leases;
   @Autowired private PlaidTransactionIngestService ingest;
   @Autowired private FinancialCacheInvalidator cache;
   @Autowired private InternalTransferReconciliationService transfers;
@@ -87,7 +87,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                   ResponseStatusException.class,
                   () ->
                       worker.fetchAndApplySyncPage(
-                          item.getItemId(), "fx-lease", new PlaidService.SyncAttempt()))
+                          item.getItemId(), "fx-lease", new PlaidSyncPageBridge.SyncAttempt()))
               .getStatusCode());
       assertEquals("C0", items.findById(item.getId()).orElseThrow().getCursor());
       assertEquals(original, financialState(item));
@@ -104,7 +104,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
     CountDownLatch resume = new CountDownLatch(1);
     try {
       assertTrue(leases.tryAcquire(item.getItemId(), "L1", Duration.ofMinutes(5)));
-      PlaidService workerA =
+      PlaidSyncPageBridge workerA =
           service(
               () -> {
                 fetched.countDown();
@@ -121,7 +121,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
       var stale =
           pool.submit(() ->
               workerA.fetchAndApplySyncPage(
-                  item.getItemId(), "L1", new PlaidService.SyncAttempt()));
+                  item.getItemId(), "L1", new PlaidSyncPageBridge.SyncAttempt()));
       assertTrue(fetched.await(10, TimeUnit.SECONDS));
       expire(item);
       assertFalse(
@@ -138,7 +138,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                       "modified":[],"removed":[]
                       """),
               "C0")
-          .fetchAndApplySyncPage(item.getItemId(), "L2", new PlaidService.SyncAttempt());
+          .fetchAndApplySyncPage(item.getItemId(), "L2", new PlaidSyncPageBridge.SyncAttempt());
       var financialState = financialState(item);
       PlaidItem newer = items.findById(item.getId()).orElseThrow();
       assertEquals(
@@ -161,7 +161,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
       assertFalse(leases.release(item.getItemId(), "L1"));
       // The current owner can continue fetching from the committed cursor.
       service(() -> payload("C3", "\"added\":[],\"modified\":[],\"removed\":[]"), "C2")
-          .fetchAndApplySyncPage(item.getItemId(), "L2", new PlaidService.SyncAttempt());
+          .fetchAndApplySyncPage(item.getItemId(), "L2", new PlaidSyncPageBridge.SyncAttempt());
       assertEquals("C3", items.findById(item.getId()).orElseThrow().getCursor());
     } finally {
       resume.countDown();
@@ -177,7 +177,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
     try {
       assertTrue(leases.tryAcquire(item.getItemId(), "L1", Duration.ofMinutes(5)));
       var before = financialState(item);
-      PlaidService worker =
+      PlaidSyncPageBridge worker =
           service(
               () -> {
                 jdbc.update("UPDATE plaid_items SET cursor = 'C2' WHERE id = ?", item.getId());
@@ -189,7 +189,8 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
       assertThrows(
           StalePlaidSyncPageException.class,
           () ->
-              worker.fetchAndApplySyncPage(item.getItemId(), "L1", new PlaidService.SyncAttempt()));
+              worker.fetchAndApplySyncPage(
+                  item.getItemId(), "L1", new PlaidSyncPageBridge.SyncAttempt()));
       assertEquals(before, financialState(item));
       PlaidItem current = items.findById(item.getId()).orElseThrow();
       assertEquals("C2", current.getCursor());
@@ -206,7 +207,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
     try {
       assertTrue(leases.tryAcquire(item.getItemId(), "L1", Duration.ofMinutes(5)));
       var before = financialState(item);
-      PlaidService worker =
+      PlaidSyncPageBridge worker =
           service(
               () -> {
                 assertTrue(leases.release(item.getItemId(), "L1"));
@@ -219,7 +220,8 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
       assertThrows(
           StalePlaidSyncPageException.class,
           () ->
-              worker.fetchAndApplySyncPage(item.getItemId(), "L1", new PlaidService.SyncAttempt()));
+              worker.fetchAndApplySyncPage(
+                  item.getItemId(), "L1", new PlaidSyncPageBridge.SyncAttempt()));
       assertEquals(before, financialState(item));
       PlaidItem current = items.findById(item.getId()).orElseThrow();
       assertEquals("C0", current.getCursor());
@@ -235,7 +237,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
     try {
       assertTrue(leases.tryAcquire(item.getItemId(), "L1", Duration.ofMinutes(5)));
       var before = financialState(item);
-      PlaidService worker =
+      PlaidSyncPageBridge worker =
           service(
               () -> {
                 expire(item);
@@ -247,7 +249,8 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
       assertThrows(
           StalePlaidSyncPageException.class,
           () ->
-              worker.fetchAndApplySyncPage(item.getItemId(), "L1", new PlaidService.SyncAttempt()));
+              worker.fetchAndApplySyncPage(
+                  item.getItemId(), "L1", new PlaidSyncPageBridge.SyncAttempt()));
       assertEquals(before, financialState(item));
       assertEquals("C0", items.findById(item.getId()).orElseThrow().getCursor());
     } finally {
@@ -270,12 +273,12 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                       "modified":[],"removed":[]
                       """),
               "C0")
-          .fetchAndApplySyncPage(item.getItemId(), "seed", new PlaidService.SyncAttempt());
+          .fetchAndApplySyncPage(item.getItemId(), "seed", new PlaidSyncPageBridge.SyncAttempt());
       assertTrue(leases.release(item.getItemId(), "seed"));
       items.updateSyncError(item.getItemId(), true, Instant.now());
       var initial = financialState(item);
       AtomicInteger responses = new AtomicInteger();
-      PlaidService fetcher =
+      PlaidSyncPageBridge fetcher =
           service(
               () -> {
                 int response = responses.incrementAndGet();
@@ -324,8 +327,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
               },
               List.of("C0", "C1", "C0", "R1"));
       var driver =
-          new PlaidTransactionSyncService(
-              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000);
+          new PlaidSyncRunner(new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000);
       driver.syncItemAsync(item.getItemId());
       assertEquals(4, responses.get());
       PlaidItem current = items.findById(item.getId()).orElseThrow();
@@ -349,7 +351,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
               item.getUser().getId()));
       // Replay the completed replacement sequence: no duplicates or aggregate drift.
       responses.set(2);
-      PlaidService replay =
+      PlaidSyncPageBridge replay =
           service(
               () ->
                   responses.incrementAndGet() == 3
@@ -372,8 +374,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                           "removed":[{"transaction_id":"removed"},{"transaction_id":"pending"}]
                           """),
               List.of("C_FINAL", "REPLAY1"));
-      new PlaidTransactionSyncService(
-              new JpaSyncConnectionState(items), replay, leases, 30_000, 120_000)
+      new PlaidSyncRunner(new JpaSyncConnectionState(items), replay, leases, 30_000, 120_000)
           .syncItemAsync(item.getItemId());
       assertEquals(
           3,
@@ -399,7 +400,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
     PlaidItem item = createItem();
     try {
       AtomicInteger responses = new AtomicInteger();
-      PlaidService fetcher =
+      PlaidSyncPageBridge fetcher =
           service(
               () -> {
                 return switch (responses.incrementAndGet()) {
@@ -423,7 +424,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                                     """),
                             "C0")
                         .fetchAndApplySyncPage(
-                            item.getItemId(), owner, new PlaidService.SyncAttempt());
+                            item.getItemId(), owner, new PlaidSyncPageBridge.SyncAttempt());
                     yield payload(
                         "C_FINAL",
                         """
@@ -435,8 +436,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                 };
               },
               List.of("C0", "C1", "C0"));
-      new PlaidTransactionSyncService(
-              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
+      new PlaidSyncRunner(new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
           .syncItemAsync(item.getItemId());
       assertEquals(3, responses.get());
       PlaidItem current = items.findById(item.getId()).orElseThrow();
@@ -458,24 +458,22 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
     PlaidItem item = createItem();
     try {
       AtomicInteger responses = new AtomicInteger();
-      PlaidService fetcher =
+      PlaidSyncPageBridge fetcher =
           service(
               () -> {
                 responses.incrementAndGet();
                 throw paginationMutation();
               },
               java.util.Collections.nCopies(4, "C0"));
-      new PlaidTransactionSyncService(
-              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
+      new PlaidSyncRunner(new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
           .syncItemAsync(item.getItemId());
       assertEquals(4, responses.get());
       assertEquals("C0", items.findById(item.getId()).orElseThrow().getCursor());
       assertTrue(items.findById(item.getId()).orElseThrow().isSyncError());
       assertTrue(financialState(item).stream().allMatch(List::isEmpty));
-      PlaidService retry =
+      PlaidSyncPageBridge retry =
           service(() -> payload("C_FINAL", "\"added\":[],\"modified\":[],\"removed\":[]"), "C0");
-      new PlaidTransactionSyncService(
-              new JpaSyncConnectionState(items), retry, leases, 30_000, 120_000)
+      new PlaidSyncRunner(new JpaSyncConnectionState(items), retry, leases, 30_000, 120_000)
           .syncItemAsync(item.getItemId());
       assertEquals("C_FINAL", items.findById(item.getId()).orElseThrow().getCursor());
       assertFalse(items.findById(item.getId()).orElseThrow().isSyncError());
@@ -489,7 +487,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
     PlaidItem item = createItem();
     try {
       AtomicInteger responses = new AtomicInteger();
-      PlaidService fetcher =
+      PlaidSyncPageBridge fetcher =
           service(
               () -> {
                 if (responses.incrementAndGet() == 1) {
@@ -504,8 +502,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                 throw new org.springframework.web.client.RestClientException("timeout");
               },
               List.of("C0", "C1"));
-      new PlaidTransactionSyncService(
-              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
+      new PlaidSyncRunner(new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
           .syncItemAsync(item.getItemId());
       assertEquals(2, responses.get());
       PlaidItem current = items.findById(item.getId()).orElseThrow();
@@ -528,7 +525,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
           java.util.stream.IntStream.range(0, 51)
               .mapToObj(i -> i == 0 ? "C0" : "PAGE" + i)
               .toList();
-      PlaidService fetcher =
+      PlaidSyncPageBridge fetcher =
           service(
               () -> {
                 assertEquals("C0", items.findById(item.getId()).orElseThrow().getCursor());
@@ -537,8 +534,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                     "PAGE" + page, page < 51, "\"added\":[],\"modified\":[],\"removed\":[]");
               },
               inputs);
-      new PlaidTransactionSyncService(
-              new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
+      new PlaidSyncRunner(new JpaSyncConnectionState(items), fetcher, leases, 30_000, 120_000)
           .syncItemAsync(item.getItemId());
       assertEquals(51, responses.get());
       PlaidItem current = items.findById(item.getId()).orElseThrow();
@@ -592,11 +588,11 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
         "{" + changes + ",\"next_cursor\":\"" + cursor + "\",\"has_more\":false}");
   }
 
-  private PlaidService service(Callable<JsonNode> response, String expectedCursor) {
+  private PlaidSyncPageBridge service(Callable<JsonNode> response, String expectedCursor) {
     return service(response, List.of(expectedCursor));
   }
 
-  private PlaidService service(Callable<JsonNode> response, List<String> expectedCursors) {
+  private PlaidSyncPageBridge service(Callable<JsonNode> response, List<String> expectedCursors) {
     AtomicInteger requests = new AtomicInteger();
     RestClient client = mock(RestClient.class);
     RestClient.RequestBodyUriSpec post = mock(RestClient.RequestBodyUriSpec.class);

@@ -14,11 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** PostgreSQL outbox; credentials survive local deletion and are erased only on confirmation. */
 @Service
-public class PlaidRevocationJobService implements RevocationJobs {
-  private static final Logger logger = LoggerFactory.getLogger(PlaidRevocationJobService.class);
+public class JdbcPlaidRevocationJobs implements RevocationJobs {
+  private static final Logger logger = LoggerFactory.getLogger(JdbcPlaidRevocationJobs.class);
   private final JdbcTemplate jdbc;
 
-  public PlaidRevocationJobService(JdbcTemplate jdbc) {
+  public JdbcPlaidRevocationJobs(JdbcTemplate jdbc) {
     this.jdbc = jdbc;
   }
 

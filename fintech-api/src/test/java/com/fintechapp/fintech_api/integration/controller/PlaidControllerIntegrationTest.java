@@ -15,7 +15,7 @@ import com.fintechapp.fintech_api.banking.application.api.BankConnections;
 import com.fintechapp.fintech_api.banking.application.api.BankingFailure;
 import com.fintechapp.fintech_api.banking.domain.BankLinkSession;
 import com.fintechapp.fintech_api.banking.domain.BankReference;
-import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookService;
+import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookEventAdapter;
 import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookVerificationService;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.User;
@@ -34,7 +34,7 @@ class PlaidControllerIntegrationTest extends BaseIntegrationTest {
 
   @MockitoBean private BankConnections connections;
 
-  @MockitoBean private PlaidWebhookService webhookService;
+  @MockitoBean private PlaidWebhookEventAdapter webhookService;
 
   @MockitoBean private PlaidWebhookVerificationService webhookVerificationService;
 

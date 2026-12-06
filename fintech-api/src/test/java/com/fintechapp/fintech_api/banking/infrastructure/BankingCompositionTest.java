@@ -5,9 +5,9 @@ import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidRevocationJobs;
+import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidSyncJobs;
 import com.fintechapp.fintech_api.banking.adapters.persistence.JpaSyncConnectionState;
-import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidRevocationJobService;
-import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidSyncJobService;
 import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidSyncLeaseStore;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidBankGateway;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidCategoryFormatter;
@@ -22,10 +22,10 @@ import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransfer
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
 import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidRevocationWorker;
 import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncJobWorker;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLockService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidTransactionSyncService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLeaseCoordinator;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncRunner;
 import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidController;
-import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookService;
+import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookEventAdapter;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import com.fintechapp.fintech_api.repository.FailedWebhookRepository;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
@@ -88,15 +88,15 @@ class BankingCompositionTest {
           Transactions.class,
           BankingConfiguration.class,
           PlaidCategoryFormatter.class,
-          PlaidSyncJobService.class,
+          JdbcPlaidSyncJobs.class,
           PlaidSyncLeaseStore.class,
           JpaSyncConnectionState.class,
-          PlaidRevocationJobService.class,
-          PlaidSyncLockService.class,
-          PlaidTransactionSyncService.class,
+          JdbcPlaidRevocationJobs.class,
+          PlaidSyncLeaseCoordinator.class,
+          PlaidSyncRunner.class,
           PlaidSyncJobWorker.class,
           PlaidRevocationWorker.class,
-          PlaidWebhookService.class,
+          PlaidWebhookEventAdapter.class,
           PlaidController.class);
       context.refresh();
 

@@ -230,7 +230,7 @@ class PlaidTransactionDedupIntegrationTest extends BaseIntegrationTest {
     cleanup(user);
   }
 
-  // ── Item-level pessimistic lock (PlaidService.fetchAndApplySyncPage) ──────
+  // ── Item-level pessimistic lock (PlaidSyncPageBridge.fetchAndApplySyncPage) ──────
   // Two concurrent /transactions/sync page processors for the same item must
   // serialize on the plaid_items row lock, and the second must observe the
   // cursor committed by the first. Runs without the outer test transaction:

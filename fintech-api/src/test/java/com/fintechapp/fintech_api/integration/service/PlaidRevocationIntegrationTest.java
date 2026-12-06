@@ -9,16 +9,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcBankConnectionStore;
-import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidRevocationJobService;
-import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidSyncJobService;
+import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidRevocationJobs;
+import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidSyncJobs;
 import com.fintechapp.fintech_api.banking.application.ManageBankConnections;
 import com.fintechapp.fintech_api.banking.application.api.BankConnections;
 import com.fintechapp.fintech_api.banking.domain.ConnectionAccess;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
 import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidRevocationWorker;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLockService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLeaseCoordinator;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncPageBridge;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
@@ -29,6 +29,7 @@ import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import com.fintechapp.fintech_api.service.*;
 import com.fintechapp.fintech_api.service.BankingTestWiring;
+import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -65,13 +66,13 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
   private static final PlaidSettings SETTINGS =
       new PlaidSettings(
           "client", "secret", "https://sandbox.plaid.com", "", List.of("US"), "en", null);
-  @Autowired private PlaidService plaid;
+  @Autowired private PlaidSyncPageBridge plaid;
   @Autowired private BankConnections bankConnections;
-  @Autowired private UserService users;
+  @Autowired private TransactionalUserFacade users;
   @Autowired private PlaidItemRepository items;
-  @Autowired private PlaidRevocationJobService jobs;
-  @Autowired private PlaidSyncJobService syncJobs;
-  @Autowired private PlaidSyncLockService syncLeases;
+  @Autowired private JdbcPlaidRevocationJobs jobs;
+  @Autowired private JdbcPlaidSyncJobs syncJobs;
+  @Autowired private PlaidSyncLeaseCoordinator syncLeases;
   @Autowired private PlaidTransactionIngestService ingest;
   @Autowired private InternalTransferReconciliationService transfers;
   @Autowired private EncryptionService encryption;
@@ -129,7 +130,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
                 ResponseStatusException.class,
                 () ->
                     plaid.fetchAndApplySyncPage(
-                        item.getItemId(), "old-lease", new PlaidService.SyncAttempt()))
+                        item.getItemId(), "old-lease", new PlaidSyncPageBridge.SyncAttempt()))
             .getStatusCode());
 
     // A repeated request preserves the already accepted work and the existing 404 contract.
@@ -222,7 +223,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
     assertTrue(jobs.claimNext().isEmpty());
 
     due(item);
-    var restartedJobs = new PlaidRevocationJobService(jdbc);
+    var restartedJobs = new JdbcPlaidRevocationJobs(jdbc);
     var restartedBuilder = RestClient.builder().baseUrl(SETTINGS.baseUrl());
     var restartedServer = MockRestServiceServer.bindTo(restartedBuilder).build();
     restartedServer
@@ -278,7 +279,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
   void concurrentClaimsAndExpiredLeasesAreFencedAcrossInstances() throws Exception {
     PlaidItem item = item("access-sandbox-lease");
     bankConnections.disconnect(auth.userId(), item.getId());
-    var other = new PlaidRevocationJobService(jdbc);
+    var other = new JdbcPlaidRevocationJobs(jdbc);
     var pool = Executors.newFixedThreadPool(2);
     CountDownLatch start = new CountDownLatch(1);
     try {
@@ -293,7 +294,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
             return other.claimNext();
           });
       start.countDown();
-      List<PlaidRevocationJobService.Claim> claims = new ArrayList<>();
+      List<JdbcPlaidRevocationJobs.Claim> claims = new ArrayList<>();
       a.get(10, TimeUnit.SECONDS).ifPresent(claims::add);
       b.get(10, TimeUnit.SECONDS).ifPresent(claims::add);
       assertEquals(1, claims.size());
@@ -364,13 +365,13 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
                   MediaType.APPLICATION_JSON)
               .createResponse(request);
         });
-    PlaidService inFlight = service(builder.build());
+    PlaidSyncPageBridge inFlight = service(builder.build());
     var pool = Executors.newSingleThreadExecutor();
     try {
       var future =
           pool.submit(() ->
               inFlight.fetchAndApplySyncPage(
-                  item.getItemId(), "worker", new PlaidService.SyncAttempt()));
+                  item.getItemId(), "worker", new PlaidSyncPageBridge.SyncAttempt()));
       assertTrue(requested.await(10, TimeUnit.SECONDS));
       if (accountDeletion) users.deleteAccount(user.getId(), auth);
       else bankConnections.disconnect(auth.userId(), item.getId());
@@ -483,7 +484,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
     server
         .expect(requestTo(SETTINGS.baseUrl() + "/item/public_token/exchange"))
         .andRespond(exchangeResponse(remoteId));
-    var queue = org.mockito.Mockito.mock(PlaidSyncJobService.class);
+    var queue = org.mockito.Mockito.mock(JdbcPlaidSyncJobs.class);
     org.mockito.Mockito.when(queue.ensureInitialSync(remoteId))
         .thenAnswer(invocation -> {
           assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
@@ -629,12 +630,12 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
         item.getId());
   }
 
-  private PlaidRevocationWorker worker(RestClient client, PlaidRevocationJobService service) {
+  private PlaidRevocationWorker worker(RestClient client, JdbcPlaidRevocationJobs service) {
     return new PlaidRevocationWorker(
         service, BankingTestWiring.revocation(client, SETTINGS), encryption, Runnable::run);
   }
 
-  private BankConnections connection(RestClient client, PlaidSyncJobService queue) {
+  private BankConnections connection(RestClient client, JdbcPlaidSyncJobs queue) {
     return new ManageBankConnections(
         BankingTestWiring.gateway(client, SETTINGS),
         new JdbcBankConnectionStore(
@@ -658,7 +659,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
     assertEquals("access-sandbox-register", encryption.decrypt(encrypted));
   }
 
-  private PlaidService service(RestClient client) {
+  private PlaidSyncPageBridge service(RestClient client) {
     return BankingTestWiring.sequence(
         client,
         SETTINGS,

@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Adapts the existing item lease driver to the provider-independent sync sequence. */
-public class PlaidService {
+public class PlaidSyncPageBridge {
   public record SyncPageResult(String nextCursor, boolean hasMore) {}
 
   public static final class SyncAttempt {
@@ -21,7 +21,7 @@ public class PlaidService {
 
   private final BankSyncSequence sequence;
 
-  public PlaidService(BankSyncSequence sequence) {
+  public PlaidSyncPageBridge(BankSyncSequence sequence) {
     this.sequence = sequence;
   }
 

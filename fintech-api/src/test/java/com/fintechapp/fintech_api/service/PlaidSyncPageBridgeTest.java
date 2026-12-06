@@ -15,7 +15,7 @@ import com.fintechapp.fintech_api.banking.domain.ImportedLedgerTreatment;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncPageBridge;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.User;
@@ -42,14 +42,15 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Verifies the production classification wiring: a raw Plaid /transactions/sync payload is mapped
- * by {@link PlaidService} through {@link ImportedLedgerTreatment} into {@link PlaidTransaction}
- * records whose {@code transfer} flag is correct before it reaches the persistence layer.
+ * by {@link PlaidSyncPageBridge} through {@link ImportedLedgerTreatment} into {@link
+ * PlaidTransaction} records whose {@code transfer} flag is correct before it reaches the
+ * persistence layer.
  *
  * <p>This is the layer the payroll bug lived in: the detector result must flow into the stored
  * {@code is_transfer} value unchanged.
  */
 @ExtendWith(MockitoExtension.class)
-class PlaidServiceTest {
+class PlaidSyncPageBridgeTest {
 
   private static final String ACCESS_TOKEN = "access-token-1";
 
@@ -69,7 +70,7 @@ class PlaidServiceTest {
 
   @Mock private InternalTransferReconciliationService transferReconciliation;
 
-  private PlaidService service;
+  private PlaidSyncPageBridge service;
   private PlaidSettings settings;
   private User user;
   private PlaidItem item;
@@ -120,7 +121,7 @@ class PlaidServiceTest {
              "modified":[{"transaction_id":"changed","amount":6,"date":"2026-03-16","pending":true}],
              "removed":[{"transaction_id":"pending"}],"next_cursor":"next","has_more":false}
             """));
-    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt());
+    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt());
     var order = org.mockito.Mockito.inOrder(transferReconciliation, ingestService);
     order.verify(transferReconciliation).lockUser("user-1");
     @SuppressWarnings("unchecked")
@@ -152,7 +153,9 @@ class PlaidServiceTest {
 
     assertThrows(
         StalePlaidSyncPageException.class,
-        () -> service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt()));
+        () ->
+            service.fetchAndApplySyncPage(
+                "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
 
     verify(ingestService, org.mockito.Mockito.never()).upsertAddedBatch(any(), any());
     verify(ingestService, org.mockito.Mockito.never()).upsertTransaction(any(), any());
@@ -171,7 +174,7 @@ class PlaidServiceTest {
               "amount":-40,"date":"2026-10-15","transaction_code":"refund"}],
              "modified":[],"removed":[],"next_cursor":"C1","has_more":false}
             """));
-    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt());
+    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt());
     @SuppressWarnings("unchecked")
     ArgumentCaptor<List<PlaidTransaction>> captured = ArgumentCaptor.forClass(List.class);
     verify(ingestService).upsertAddedBatch(any(), captured.capture());
@@ -313,7 +316,7 @@ class PlaidServiceTest {
             """);
     stubSyncPage(payload);
 
-    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt());
+    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt());
 
     @SuppressWarnings("unchecked")
     ArgumentCaptor<List<PlaidTransaction>> addedCaptor = ArgumentCaptor.forClass(List.class);
@@ -384,7 +387,7 @@ class PlaidServiceTest {
             """);
     stubSyncPage(payload);
 
-    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt());
+    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt());
 
     @SuppressWarnings("unchecked")
     ArgumentCaptor<List<PlaidTransaction>> addedCaptor = ArgumentCaptor.forClass(List.class);
@@ -396,7 +399,7 @@ class PlaidServiceTest {
   @Test
   void syncPage_ppdIdPayrollTransferPayrollCashDepositAndCardPurchase() throws Exception {
     // Production patterns from the confirmed bugs, run through the real
-    // PlaidService mapping path.
+    // PlaidSyncPageBridge mapping path.
     JsonNode payload =
         json(
             """
@@ -464,7 +467,7 @@ class PlaidServiceTest {
             """);
     stubSyncPage(payload);
 
-    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt());
+    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt());
 
     @SuppressWarnings("unchecked")
     ArgumentCaptor<List<PlaidTransaction>> addedCaptor = ArgumentCaptor.forClass(List.class);
@@ -525,7 +528,7 @@ class PlaidServiceTest {
             """);
     stubSyncPage(payload);
 
-    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt());
+    service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt());
 
     @SuppressWarnings("unchecked")
     ArgumentCaptor<List<PlaidTransaction>> addedCaptor = ArgumentCaptor.forClass(List.class);
@@ -556,7 +559,8 @@ class PlaidServiceTest {
         assertThrows(
             ResponseStatusException.class,
             () ->
-                service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt()));
+                service.fetchAndApplySyncPage(
+                    "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
 
     assertEquals(HttpStatus.BAD_GATEWAY, ex.getStatusCode());
     assertTrue(ex.getReason().contains("INVALID_API_KEYS"));
@@ -573,7 +577,8 @@ class PlaidServiceTest {
         assertThrows(
             ResponseStatusException.class,
             () ->
-                service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidService.SyncAttempt()));
+                service.fetchAndApplySyncPage(
+                    "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
 
     assertEquals(HttpStatus.BAD_GATEWAY, ex.getStatusCode());
     assertTrue(ex.getReason().contains("<html>502 Bad Gateway</html>"));

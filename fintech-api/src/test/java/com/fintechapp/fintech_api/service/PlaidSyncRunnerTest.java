@@ -13,10 +13,10 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fintechapp.fintech_api.banking.adapters.persistence.JpaSyncConnectionState;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService.SyncPageResult;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLockService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidTransactionSyncService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLeaseCoordinator;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncPageBridge;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncPageBridge.SyncPageResult;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncRunner;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
@@ -37,15 +37,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 
 @ExtendWith(MockitoExtension.class)
-class PlaidTransactionSyncServiceTest {
+class PlaidSyncRunnerTest {
 
   @Mock private PlaidItemRepository plaidItemRepository;
 
-  @Mock private PlaidService plaidService;
+  @Mock private PlaidSyncPageBridge plaidService;
 
-  @Mock private PlaidSyncLockService syncLockService;
+  @Mock private PlaidSyncLeaseCoordinator syncLockService;
 
-  private PlaidTransactionSyncService service;
+  private PlaidSyncRunner service;
 
   private PlaidItem item;
 
@@ -55,7 +55,7 @@ class PlaidTransactionSyncServiceTest {
         .when(syncLockService.extend(any(), any(), any()))
         .thenReturn(true);
     service =
-        new PlaidTransactionSyncService(
+        new PlaidSyncRunner(
             new JpaSyncConnectionState(plaidItemRepository),
             plaidService,
             syncLockService,
@@ -74,26 +74,26 @@ class PlaidTransactionSyncServiceTest {
   }
 
   // ── Regression: injected lock service must be used, never `new
-  // PlaidSyncLockService(...)` ─
+  // PlaidSyncLeaseCoordinator(...)` ─
 
   /**
    * Regression test for the production TransactionRequiredException.
    *
-   * <p>The original bug: {@link PlaidTransactionSyncService} had a two-arg constructor that
-   * delegated to {@code new PlaidSyncLockService(plaidItemRepository)}, creating a raw POJO instead
-   * of the Spring-managed proxy. Spring's {@code @Transactional} advice is applied only by the
-   * proxy, so the {@code @Transactional(REQUIRES_NEW)} on {@code PlaidSyncLockService.tryAcquire}
-   * was silently skipped, and Hibernate threw {@code TransactionRequiredException} on the
+   * <p>The original bug: {@link PlaidSyncRunner} had a two-arg constructor that delegated to {@code
+   * new PlaidSyncLeaseCoordinator(plaidItemRepository)}, creating a raw POJO instead of the
+   * Spring-managed proxy. Spring's {@code @Transactional} advice is applied only by the proxy, so
+   * the {@code @Transactional(REQUIRES_NEW)} on {@code PlaidSyncLeaseCoordinator.tryAcquire} was
+   * silently skipped, and Hibernate threw {@code TransactionRequiredException} on the
    * {@code @Modifying} JPQL update the moment {@code syncItemAsync} ran on the async thread.
    *
    * <p>The fix removes the two-arg constructor entirely, leaving only the three-arg
    * {@code @Autowired} constructor so Spring always injects the proxy.
    *
-   * <p>This test verifies the invariant: the {@link PlaidSyncLockService} instance that was passed
-   * in during construction is the <em>exact same object</em> that {@code syncItemAsync} invokes
-   * when acquiring the lock. If the two-arg constructor were to return, it would create a different
-   * (raw) instance, and the mock's {@code acquireWithTimeout} stub would never fire — causing the
-   * test to hang or fail with a timeout.
+   * <p>This test verifies the invariant: the {@link PlaidSyncLeaseCoordinator} instance that was
+   * passed in during construction is the <em>exact same object</em> that {@code syncItemAsync}
+   * invokes when acquiring the lock. If the two-arg constructor were to return, it would create a
+   * different (raw) instance, and the mock's {@code acquireWithTimeout} stub would never fire —
+   * causing the test to hang or fail with a timeout.
    */
   @Test
   void syncItemAsync_usesInjectedLockService_notRawNewInstance() {
@@ -295,7 +295,7 @@ class PlaidTransactionSyncServiceTest {
   void syncItemAsync_skipLog_includesLockOwnerThread() throws Exception {
     stubItem();
     ch.qos.logback.classic.Logger syncLogger =
-        (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(PlaidTransactionSyncService.class);
+        (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(PlaidSyncRunner.class);
     ListAppender<ILoggingEvent> appender = new ListAppender<>();
     appender.start();
     syncLogger.addAppender(appender);

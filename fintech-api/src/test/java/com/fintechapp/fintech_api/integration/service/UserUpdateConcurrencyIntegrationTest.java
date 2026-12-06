@@ -9,9 +9,13 @@ import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.user.*;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.User;
+import com.fintechapp.fintech_api.profilepicture.application.api.ProfileImageStorage.UploadedImage;
+import com.fintechapp.fintech_api.profilepicture.application.api.ProfilePictureUpload;
+import com.fintechapp.fintech_api.profilepicture.application.api.UpdatedProfilePicture;
 import com.fintechapp.fintech_api.security.JwtService;
 import com.fintechapp.fintech_api.security.TokenAuthenticationException;
 import com.fintechapp.fintech_api.service.*;
+import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -20,7 +24,6 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Each service call uses its own committed transaction, with real overlapping requests. */
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
-  @Autowired UserService users;
+  @Autowired TransactionalUserFacade users;
   @Autowired StandaloneCurrencyController currency;
   @Autowired AiPrivacyService privacy;
   @Autowired JwtService jwt;
@@ -39,7 +42,7 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired ProfileImageCleanupJobs imageJobs;
   private ProfileImageCleanupWorker imageWorker;
-  @MockitoBean CloudinaryService cloud;
+  @MockitoBean CloudinaryProfileImageStorage cloud;
   @MockitoBean FinancialCacheInvalidator cache;
   private User actor;
   private AuthenticatedUser auth;
@@ -87,16 +90,16 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
     assertTrue(signal.await(10, TimeUnit.SECONDS));
   }
 
-  private MockMultipartFile file(String name) {
-    return new MockMultipartFile("profilePicture", name, "image/png", new byte[] {1, 2, 3});
+  private ProfilePictureUpload file() {
+    return new ProfilePictureUpload("image/png", 3, () -> new byte[] {1, 2, 3});
   }
 
   private User current() {
     return userRepository.findById(actor.getId()).orElseThrow();
   }
 
-  private void withBlockedUpload(
-      Runnable concurrentChange, Consumer<ProfilePictureUploadResponse> after) throws Exception {
+  private void withBlockedUpload(Runnable concurrentChange, Consumer<UpdatedProfilePicture> after)
+      throws Exception {
     var entered = new CountDownLatch(1);
     var release = new CountDownLatch(1);
     when(cloud.uploadProfileImage(any(), eq(actor.getId())))
@@ -104,12 +107,11 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
           assertNoTransaction();
           entered.countDown();
           await(release);
-          return new CloudinaryService.UploadedImage("https://example.com/new.png", "new-asset");
+          return new UploadedImage("https://example.com/new.png", "new-asset");
         });
     var pool = Executors.newFixedThreadPool(2);
     try {
-      var uploading =
-          pool.submit(() -> users.uploadProfilePicture(actor.getId(), file("new.png"), auth));
+      var uploading = pool.submit(() -> users.uploadProfilePicture(actor.getId(), file(), auth));
       await(entered);
       // Must finish while upload is blocked: it cannot share a long-running user lock.
       pool.submit(concurrentChange).get(5, TimeUnit.SECONDS);
@@ -135,7 +137,7 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
           assertTrue(passwordEncoder.matches("NewPassword123!", saved.getPassword()));
           assertEquals(1, saved.getSessionVersion());
           assertEquals("new-asset", saved.getProfilePicPublicId());
-          assertEquals("https://example.com/new.png", response.data().profilePic());
+          assertEquals("https://example.com/new.png", response.profilePic());
           assertThrows(TokenAuthenticationException.class, () -> jwt.authenticate(oldToken));
         });
     imageWorker.processOne();
@@ -182,16 +184,13 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
             secondEntered.countDown();
             await(secondRelease);
           }
-          return new CloudinaryService.UploadedImage(
-              "https://example.com/" + name, name + "-asset");
+          return new UploadedImage("https://example.com/" + name, name + "-asset");
         });
     var pool = Executors.newFixedThreadPool(2);
     try {
-      var first =
-          pool.submit(() -> users.uploadProfilePicture(actor.getId(), file("first.png"), auth));
+      var first = pool.submit(() -> users.uploadProfilePicture(actor.getId(), file(), auth));
       await(firstEntered);
-      var second =
-          pool.submit(() -> users.uploadProfilePicture(actor.getId(), file("second.png"), auth));
+      var second = pool.submit(() -> users.uploadProfilePicture(actor.getId(), file(), auth));
       await(secondEntered);
       firstRelease.countDown();
       first.get(10, TimeUnit.SECONDS);
@@ -249,12 +248,11 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
     when(cloud.uploadProfileImage(any(), eq(actor.getId())))
         .thenAnswer(inv -> {
           assertNoTransaction();
-          return new CloudinaryService.UploadedImage(
-              "https://example.com/new.png", "x".repeat(300));
+          return new UploadedImage("https://example.com/new.png", "x".repeat(300));
         });
     assertThrows(
         org.springframework.dao.DataIntegrityViolationException.class,
-        () -> users.uploadProfilePicture(actor.getId(), file("failure.png"), auth));
+        () -> users.uploadProfilePicture(actor.getId(), file(), auth));
     assertEquals("old-asset", current().getProfilePicPublicId());
     imageWorker.processOne();
     verify(cloud).deleteImage("x".repeat(300));
@@ -288,9 +286,8 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
   @Test
   void replacementRemainsActiveWhenCleanupFailsAndDuplicateWorkCoalesces() {
     when(cloud.uploadProfileImage(any(), eq(actor.getId())))
-        .thenReturn(
-            new CloudinaryService.UploadedImage("https://example.com/new.png", "new-asset"));
-    users.uploadProfilePicture(actor.getId(), file("new.png"), auth);
+        .thenReturn(new UploadedImage("https://example.com/new.png", "new-asset"));
+    users.uploadProfilePicture(actor.getId(), file(), auth);
     imageJobs.enqueueUnattached("old-asset");
     imageJobs.enqueueUnattached("new-asset");
     doThrow(new IllegalStateException("Cloud unavailable"))
@@ -316,8 +313,7 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
           throw new IllegalStateException("Cloud unavailable");
         });
     assertThrows(
-        IllegalStateException.class,
-        () -> users.uploadProfilePicture(actor.getId(), file("failure.png"), auth));
+        IllegalStateException.class, () -> users.uploadProfilePicture(actor.getId(), file(), auth));
     assertEquals(version, current().getUpdateVersion());
     assertEquals("old-asset", current().getProfilePicPublicId());
     verify(cloud, never()).deleteImage(any());
@@ -332,12 +328,11 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
           assertNoTransaction();
           entered.countDown();
           await(release);
-          return new CloudinaryService.UploadedImage("https://example.com/new.png", "new-asset");
+          return new UploadedImage("https://example.com/new.png", "new-asset");
         });
     var pool = Executors.newSingleThreadExecutor();
     try {
-      var upload =
-          pool.submit(() -> users.uploadProfilePicture(actor.getId(), file("new.png"), auth));
+      var upload = pool.submit(() -> users.uploadProfilePicture(actor.getId(), file(), auth));
       await(entered);
       users.deleteAccount(actor.getId(), auth);
       release.countDown();
@@ -363,12 +358,12 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
     when(cloud.uploadProfileImage(any(), eq(actor.getId())))
         .thenAnswer(inv -> {
           assertNoTransaction();
-          return new CloudinaryService.UploadedImage("https://example.com/new.png", "new-asset");
+          return new UploadedImage("https://example.com/new.png", "new-asset");
         });
     new TransactionTemplate(manager)
         .execute(status -> {
           assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
-          users.uploadProfilePicture(actor.getId(), file("new.png"), auth);
+          users.uploadProfilePicture(actor.getId(), file(), auth);
           users.deleteProfilePicture(actor.getId(), auth);
           return null;
         });

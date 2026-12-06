@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
-import com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleApplication;
+import com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleFacade;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.rules.RuleRequest;
 import com.fintechapp.fintech_api.dto.transaction.UpdateTransactionRequest;
@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class CategorizationConcurrencyIntegrationTest extends BaseIntegrationTest {
-  @Autowired HistoricalRuleApplication historicalApply;
+  @Autowired HistoricalRuleFacade historicalApply;
   @Autowired PlaidTransactionIngestService ingest;
   @Autowired CategorizationRuleService rules;
   @Autowired TransactionService edits;

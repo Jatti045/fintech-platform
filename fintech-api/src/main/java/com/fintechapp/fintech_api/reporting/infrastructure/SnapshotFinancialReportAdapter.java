@@ -16,10 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-public class SnapshotFinancialReports implements FinancialReportService {
+public class SnapshotFinancialReportAdapter implements FinancialReportService {
   private final GetFinancialReport operation;
 
-  public SnapshotFinancialReports(GetFinancialReport operation) {
+  public SnapshotFinancialReportAdapter(GetFinancialReport operation) {
     this.operation = operation;
   }
 

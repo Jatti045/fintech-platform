@@ -2,7 +2,7 @@ package com.fintechapp.fintech_api.banking.infrastructure.sync;
 
 import com.fintechapp.fintech_api.banking.application.api.RunBankSync;
 import com.fintechapp.fintech_api.banking.application.ports.SyncConnectionState;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService.SyncPageResult;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncPageBridge.SyncPageResult;
 import com.fintechapp.fintech_api.service.PlaidPaginationMutationException;
 import com.fintechapp.fintech_api.service.PlaidSyncDeferredException;
 import com.fintechapp.fintech_api.service.StalePlaidSyncPageException;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Synchronous driver for one durable Plaid "transactions sync" job attempt. Queueing and retries
- * are owned by {@link PlaidSyncJobService} and {@link PlaidSyncJobWorker}.
+ * are owned by {@link JdbcPlaidSyncJobs} and {@link PlaidSyncJobWorker}.
  *
  * <p>Sync runs for the <em>same</em> {@code item_id} are serialized across application instances
  * using a two-tier locking strategy:
@@ -28,14 +28,14 @@ import org.springframework.stereotype.Service;
  *   <li>An in-process {@link ReentrantLock} per {@code item_id} that coordinates threads running
  *       within the same JVM without hitting the database.
  *   <li>A distributed, atomic database lease on {@code plaid_items} with bounded expiration
- *       semantics managed by {@link PlaidSyncLockService} to coordinate across multiple JVM
+ *       semantics managed by {@link PlaidSyncLeaseCoordinator} to coordinate across multiple JVM
  *       instances and prevent concurrent or duplicate sync loops.
  * </ol>
  */
 @Service
-public class PlaidTransactionSyncService implements RunBankSync {
+public class PlaidSyncRunner implements RunBankSync {
 
-  private static final Logger logger = LoggerFactory.getLogger(PlaidTransactionSyncService.class);
+  private static final Logger logger = LoggerFactory.getLogger(PlaidSyncRunner.class);
   private static final int MAX_PAGINATION_RESTARTS = 3;
 
   /** Per-item in-process mutex, keyed by Plaid {@code item_id}. */
@@ -52,14 +52,14 @@ public class PlaidTransactionSyncService implements RunBankSync {
   private final long itemLockLeaseDurationMs;
 
   private final SyncConnectionState connections;
-  private final PlaidService plaidService;
-  private final PlaidSyncLockService syncLockService;
+  private final PlaidSyncPageBridge plaidService;
+  private final PlaidSyncLeaseCoordinator syncLockService;
 
   @Autowired
-  public PlaidTransactionSyncService(
+  public PlaidSyncRunner(
       SyncConnectionState connections,
-      PlaidService plaidService,
-      PlaidSyncLockService syncLockService,
+      PlaidSyncPageBridge plaidService,
+      PlaidSyncLeaseCoordinator syncLockService,
       @Value("${app.plaid.sync.item-lock-timeout-ms:30000}") long timeout,
       @Value("${app.plaid.sync.item-lock-lease-duration-ms:120000}") long leaseDuration) {
     this.itemLockTimeoutMs = timeout;
@@ -115,7 +115,7 @@ public class PlaidTransactionSyncService implements RunBankSync {
       boolean hasMore = true;
       int page = 0;
       int restarts = 0;
-      PlaidService.SyncAttempt attempt = new PlaidService.SyncAttempt();
+      PlaidSyncPageBridge.SyncAttempt attempt = new PlaidSyncPageBridge.SyncAttempt();
       while (hasMore) {
         if (heartbeat != null) heartbeat.run();
         if (!syncLockService.extend(itemId, lockToken, leaseDuration)) {

@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLockService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncLeaseCoordinator;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.User;
@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class PlaidSyncDistributedLockIntegrationTest extends BaseIntegrationTest {
 
-  @Autowired private PlaidSyncLockService lockService;
+  @Autowired private PlaidSyncLeaseCoordinator lockService;
 
   @Autowired private PlaidItemRepository plaidItemRepository;
 
@@ -185,9 +185,9 @@ class PlaidSyncDistributedLockIntegrationTest extends BaseIntegrationTest {
    * its {@code @Transactional(REQUIRES_NEW)} advice. The {@code @Modifying} JPQL update then
    * executed with no active transaction.
    *
-   * <p>This test follows the production entry point {@link PlaidSyncLockService#acquireWithTimeout}
-   * against the real PostgreSQL datasource and fails with {@code TransactionRequiredException} if
-   * the transaction boundary is bypassed again.
+   * <p>This test follows the production entry point {@link
+   * PlaidSyncLeaseCoordinator#acquireWithTimeout} against the real PostgreSQL datasource and fails
+   * with {@code TransactionRequiredException} if the transaction boundary is bypassed again.
    */
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   @Test

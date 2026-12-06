@@ -4,7 +4,7 @@ import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcBankConnectio
 import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcSyncSequenceStore;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidBankGateway;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidCategoryFormatter;
-import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidRevocationClient;
+import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidRevocationAdapter;
 import com.fintechapp.fintech_api.banking.application.ApplyBankEvent;
 import com.fintechapp.fintech_api.banking.application.BankSyncSequence;
 import com.fintechapp.fintech_api.banking.application.ExecuteSyncJob;
@@ -24,7 +24,7 @@ import com.fintechapp.fintech_api.banking.application.ports.SyncSequenceStore;
 import com.fintechapp.fintech_api.banking.domain.ConnectionAccess;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
-import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidService;
+import com.fintechapp.fintech_api.banking.infrastructure.sync.PlaidSyncPageBridge;
 import com.fintechapp.fintech_api.banking.infrastructure.sync.SpringSyncFailurePolicy;
 import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookVerificationService;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
@@ -106,8 +106,8 @@ public class BankingConfiguration {
   }
 
   @Bean
-  PlaidService plaidSyncSequence(BankTransactionFeed feed, SyncSequenceStore store) {
-    return new PlaidService(new BankSyncSequence(feed, store));
+  PlaidSyncPageBridge plaidSyncSequence(BankTransactionFeed feed, SyncSequenceStore store) {
+    return new PlaidSyncPageBridge(new BankSyncSequence(feed, store));
   }
 
   @Bean
@@ -118,7 +118,7 @@ public class BankingConfiguration {
   @Bean
   BankRevocationGateway revocationGateway(
       @Qualifier("plaidRestClient") RestClient client, PlaidBankGateway.Settings settings) {
-    return new PlaidRevocationClient(client, settings);
+    return new PlaidRevocationAdapter(client, settings);
   }
 
   @Bean

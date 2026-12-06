@@ -28,14 +28,14 @@ import org.springframework.stereotype.Service;
  * database connections are checked out while waiting.
  */
 @Service
-public class PlaidSyncLockService {
+public class PlaidSyncLeaseCoordinator {
 
-  private static final Logger logger = LoggerFactory.getLogger(PlaidSyncLockService.class);
+  private static final Logger logger = LoggerFactory.getLogger(PlaidSyncLeaseCoordinator.class);
   private static final long POLL_INTERVAL_MS = 200L;
 
   private final SyncLeaseStore leaseStore;
 
-  public PlaidSyncLockService(SyncLeaseStore leaseStore) {
+  public PlaidSyncLeaseCoordinator(SyncLeaseStore leaseStore) {
     this.leaseStore = leaseStore;
   }
 

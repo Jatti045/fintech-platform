@@ -20,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** PostgreSQL-backed, coalesced work queue for Plaid transaction synchronization. */
 @Service
-public class PlaidSyncJobService implements SyncJobs {
-  private static final Logger logger = LoggerFactory.getLogger(PlaidSyncJobService.class);
+public class JdbcPlaidSyncJobs implements SyncJobs {
+  private static final Logger logger = LoggerFactory.getLogger(JdbcPlaidSyncJobs.class);
   private final JdbcTemplate jdbc;
   private final PlaidItemRepository items;
 
@@ -29,7 +29,7 @@ public class PlaidSyncJobService implements SyncJobs {
   private final int maxAttempts;
   private final int staleHours;
 
-  public PlaidSyncJobService(
+  public JdbcPlaidSyncJobs(
       JdbcTemplate jdbc,
       PlaidItemRepository items,
       @Value("${app.plaid.sync.job-lease-seconds:120}") int leaseSeconds,

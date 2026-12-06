@@ -1,6 +1,6 @@
 package com.fintechapp.fintech_api.controller;
 
-import com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleApplication;
+import com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleFacade;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.rules.RuleRequest;
 import com.fintechapp.fintech_api.service.CategorizationRuleService;
@@ -13,10 +13,10 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/categorization-rules")
 public class CategorizationRuleController {
   private final CategorizationRuleService rules;
-  private final HistoricalRuleApplication historicalApply;
+  private final HistoricalRuleFacade historicalApply;
 
   public CategorizationRuleController(
-      CategorizationRuleService rules, HistoricalRuleApplication historicalApply) {
+      CategorizationRuleService rules, HistoricalRuleFacade historicalApply) {
     this.rules = rules;
     this.historicalApply = historicalApply;
   }

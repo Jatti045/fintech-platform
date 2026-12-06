@@ -12,9 +12,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcBankConnectionStore;
-import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidSyncJobService;
+import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidSyncJobs;
 import com.fintechapp.fintech_api.banking.application.ApplyBankEvent;
-import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookService;
+import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookEventAdapter;
 import com.fintechapp.fintech_api.model.FailedWebhook;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.model.PlaidItemStatus;
@@ -35,20 +35,20 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
-class PlaidWebhookServiceTest {
+class PlaidWebhookEventAdapterTest {
 
-  @Mock private PlaidSyncJobService syncJobs;
+  @Mock private JdbcPlaidSyncJobs syncJobs;
 
   @Mock private PlaidItemRepository plaidItemRepository;
 
   @Mock private FailedWebhookRepository failedWebhookRepository;
 
-  private PlaidWebhookService service;
+  private PlaidWebhookEventAdapter service;
 
   @BeforeEach
   void setUp() {
     service =
-        new PlaidWebhookService(
+        new PlaidWebhookEventAdapter(
             new ApplyBankEvent(
                 new JdbcBankConnectionStore(
                     null,

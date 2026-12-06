@@ -35,9 +35,9 @@ import org.springframework.web.server.ResponseStatusException;
  * Plaid can redeliver the event.
  */
 @Service
-public class PlaidWebhookService {
+public class PlaidWebhookEventAdapter {
 
-  private static final Logger logger = LoggerFactory.getLogger(PlaidWebhookService.class);
+  private static final Logger logger = LoggerFactory.getLogger(PlaidWebhookEventAdapter.class);
 
   private static final String WEBHOOK_TYPE_TRANSACTIONS = "TRANSACTIONS";
   private static final String WEBHOOK_TYPE_ITEM = "ITEM";
@@ -77,7 +77,7 @@ public class PlaidWebhookService {
   private final HandleBankEvent events;
   private final FailedWebhookRepository failedWebhookRepository;
 
-  public PlaidWebhookService(
+  public PlaidWebhookEventAdapter(
       HandleBankEvent events, FailedWebhookRepository failedWebhookRepository) {
     this.events = events;
     this.failedWebhookRepository = failedWebhookRepository;

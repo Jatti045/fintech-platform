@@ -22,7 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
-public class HistoricalRuleApplication {
+public class HistoricalRuleFacade {
   private final CategorizationRuleService rules;
   private final TransactionClassificationService classification;
   private final TransactionRepository transactions;
@@ -31,7 +31,7 @@ public class HistoricalRuleApplication {
   private final ObjectMapper mapper;
   private final ApplyHistoricalRule apply;
 
-  public HistoricalRuleApplication(
+  public HistoricalRuleFacade(
       CategorizationRuleService rules,
       TransactionClassificationService classification,
       TransactionRepository transactions,

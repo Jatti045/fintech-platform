@@ -13,7 +13,7 @@ import com.fintechapp.fintech_api.security.JsonAuthenticationEntryPoint;
 import com.fintechapp.fintech_api.security.JwtAuthenticationFilter;
 import com.fintechapp.fintech_api.security.JwtService;
 import com.fintechapp.fintech_api.service.AuthService;
-import com.fintechapp.fintech_api.service.UserService;
+import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
@@ -55,7 +55,7 @@ class AuthControllerSecurityTest {
 
   @MockitoBean private AuthService authService;
 
-  @MockitoBean private UserService userService;
+  @MockitoBean private TransactionalUserFacade userFacade;
 
   @Test
   void returnsUnauthorizedWhenTokenIsMissing() throws Exception {
@@ -116,7 +116,7 @@ class AuthControllerSecurityTest {
   @Test
   void returnsAuthenticatedUserWhenTokenIsValid() throws Exception {
     when(users.findSessionVersionById("user-123")).thenReturn(java.util.Optional.of(0L));
-    when(userService.getCurrentUser(any()))
+    when(userFacade.getCurrentUser(any()))
         .thenReturn(
             new UserDataResponse(
                 true,

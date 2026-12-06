@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Remote cleanup only. Never expose tokens or provider error messages in logs/exceptions. */
-public final class PlaidRevocationClient implements BankRevocationGateway {
+public final class PlaidRevocationAdapter implements BankRevocationGateway {
   private static final ObjectMapper MAPPER = new ObjectMapper();
   private static final Set<String> SAFE_CODES =
       Set.of(
@@ -29,7 +29,7 @@ public final class PlaidRevocationClient implements BankRevocationGateway {
   private final RestClient client;
   private final PlaidBankGateway.Settings settings;
 
-  public PlaidRevocationClient(RestClient client, PlaidBankGateway.Settings settings) {
+  public PlaidRevocationAdapter(RestClient client, PlaidBankGateway.Settings settings) {
     this.client = client;
     this.settings = settings;
   }

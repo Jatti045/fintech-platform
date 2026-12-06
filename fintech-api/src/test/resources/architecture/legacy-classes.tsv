@@ -167,8 +167,7 @@ com.fintechapp.fintech_api.service.CategorizationRuleService$Preview	Existing mi
 com.fintechapp.fintech_api.service.CategorizationRuleService$RuleView	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
 com.fintechapp.fintech_api.service.CategorizationRuleService$State	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
 com.fintechapp.fintech_api.service.CategoryNormalizer	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
-com.fintechapp.fintech_api.service.CloudinaryService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
-com.fintechapp.fintech_api.service.CloudinaryService$UploadedImage	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
+com.fintechapp.fintech_api.service.CloudinaryProfileImageStorage	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
 com.fintechapp.fintech_api.service.CurrencyConversionService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 6
 com.fintechapp.fintech_api.service.CurrencyConversionService$CachedRate	Existing mixed workflow/technical service; migrate owning feature slice	Increment 6
 com.fintechapp.fintech_api.service.CurrencyConversionService$RateRequired	Existing mixed workflow/technical service; migrate owning feature slice	Increment 6
@@ -199,5 +198,3 @@ com.fintechapp.fintech_api.service.TransactionClassificationService	Existing mix
 com.fintechapp.fintech_api.service.TransactionClassificationService$Decision	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
 com.fintechapp.fintech_api.service.TransactionService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 7
 com.fintechapp.fintech_api.service.TransactionService$DateBoundary	Existing mixed workflow/technical service; migrate owning feature slice	Increment 7
-com.fintechapp.fintech_api.service.UploadValidationService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
-com.fintechapp.fintech_api.service.UserService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 4-9

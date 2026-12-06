@@ -2,7 +2,7 @@ package com.fintechapp.fintech_api.integration.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.fintechapp.fintech_api.banking.adapters.persistence.PlaidSyncJobService;
+import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidSyncJobs;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
@@ -20,8 +20,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-class PlaidSyncJobServiceIntegrationTest extends BaseIntegrationTest {
-  @Autowired private PlaidSyncJobService jobs;
+class JdbcPlaidSyncJobsIntegrationTest extends BaseIntegrationTest {
+  @Autowired private JdbcPlaidSyncJobs jobs;
   @Autowired private PlaidItemRepository items;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -33,7 +33,7 @@ class PlaidSyncJobServiceIntegrationTest extends BaseIntegrationTest {
     jobs.requestSync(itemId, false);
     assertEquals(1L, version(itemId));
 
-    PlaidSyncJobService.JobClaim first = jobs.claimNext().orElseThrow();
+    JdbcPlaidSyncJobs.JobClaim first = jobs.claimNext().orElseThrow();
     jobs.requestSync(itemId, false);
     jobs.requestSync(itemId, false);
     assertEquals(2L, version(itemId));
@@ -42,7 +42,7 @@ class PlaidSyncJobServiceIntegrationTest extends BaseIntegrationTest {
 
     assertTrue(jobs.claimNext().isEmpty());
     makeReady(itemId);
-    PlaidSyncJobService.JobClaim followUp = jobs.claimNext().orElseThrow();
+    JdbcPlaidSyncJobs.JobClaim followUp = jobs.claimNext().orElseThrow();
     assertEquals(2L, followUp.claimedVersion());
     assertTrue(jobs.complete(followUp));
     assertEquals("SUCCEEDED", jobs.statusForItem(itemId).orElseThrow().status());
@@ -52,13 +52,13 @@ class PlaidSyncJobServiceIntegrationTest extends BaseIntegrationTest {
   void expiredLeaseCanBeReclaimedAndOldOwnerCannotComplete() {
     String itemId = createItem();
     jobs.requestSync(itemId, false);
-    PlaidSyncJobService.JobClaim oldOwner = jobs.claimNext().orElseThrow();
+    JdbcPlaidSyncJobs.JobClaim oldOwner = jobs.claimNext().orElseThrow();
     jdbc.update(
         "UPDATE plaid_sync_jobs SET lease_expires_at=? WHERE item_id=?",
         java.sql.Timestamp.from(Instant.now().minusSeconds(10)),
         itemId);
 
-    PlaidSyncJobService.JobClaim newOwner = jobs.claimNext().orElseThrow();
+    JdbcPlaidSyncJobs.JobClaim newOwner = jobs.claimNext().orElseThrow();
     assertNotEquals(oldOwner.owner(), newOwner.owner());
     assertEquals(2, newOwner.attemptCount());
     assertFalse(jobs.complete(oldOwner));
@@ -69,7 +69,7 @@ class PlaidSyncJobServiceIntegrationTest extends BaseIntegrationTest {
   void retriesArePersistedWithBackoffAndTerminalFailuresRemainVisible() {
     String itemId = createItem();
     jobs.requestSync(itemId, false);
-    PlaidSyncJobService.JobClaim claim = jobs.claimNext().orElseThrow();
+    JdbcPlaidSyncJobs.JobClaim claim = jobs.claimNext().orElseThrow();
     assertTrue(jobs.retry(claim, "PLAID_UNAVAILABLE"));
     assertEquals("RETRYING", jobs.statusForItem(itemId).orElseThrow().status());
     assertTrue(jobs.statusForItem(itemId).orElseThrow().nextAttemptAt().isAfter(Instant.now()));
@@ -84,7 +84,7 @@ class PlaidSyncJobServiceIntegrationTest extends BaseIntegrationTest {
     String itemId = createItem();
     jobs.requestSync(itemId, false);
     for (int attempt = 1; attempt <= 8; attempt++) {
-      PlaidSyncJobService.JobClaim claim = jobs.claimNext().orElseThrow();
+      JdbcPlaidSyncJobs.JobClaim claim = jobs.claimNext().orElseThrow();
       assertEquals(attempt, claim.attemptCount());
       assertTrue(jobs.retry(claim, "PLAID_UNAVAILABLE"));
       if (attempt < 8)
@@ -170,7 +170,7 @@ class PlaidSyncJobServiceIntegrationTest extends BaseIntegrationTest {
             return jobs.claimNext();
           });
       start.countDown();
-      List<PlaidSyncJobService.JobClaim> claims =
+      List<JdbcPlaidSyncJobs.JobClaim> claims =
           java.util.Arrays.asList(
                   first.get(10, TimeUnit.SECONDS).orElse(null),
                   second.get(10, TimeUnit.SECONDS).orElse(null))
@@ -398,7 +398,7 @@ class PlaidSyncJobServiceIntegrationTest extends BaseIntegrationTest {
     var pool = Executors.newFixedThreadPool(8);
     var start = new CountDownLatch(1);
     try {
-      List<Future<PlaidSyncJobService.JobStatus>> notifications = new ArrayList<>();
+      List<Future<JdbcPlaidSyncJobs.JobStatus>> notifications = new ArrayList<>();
       for (int i = 0; i < 8; i++)
         notifications.add(
             pool.submit(() -> {
@@ -416,8 +416,8 @@ class PlaidSyncJobServiceIntegrationTest extends BaseIntegrationTest {
       assertEquals(2, version(itemId));
       assertTrue(jobs.claimNext().isEmpty());
       makeReady(itemId);
-      var firstInstance = new PlaidSyncJobService(jdbc, items, 120, 8, 24);
-      var secondInstance = new PlaidSyncJobService(jdbc, items, 120, 8, 24);
+      var firstInstance = new JdbcPlaidSyncJobs(jdbc, items, 120, 8, 24);
+      var secondInstance = new JdbcPlaidSyncJobs(jdbc, items, 120, 8, 24);
       var transaction =
           new org.springframework.transaction.support.TransactionTemplate(transactionManager);
       var claimStart = new CountDownLatch(1);

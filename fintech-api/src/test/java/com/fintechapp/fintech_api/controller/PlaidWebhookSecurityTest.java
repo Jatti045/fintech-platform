@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fintechapp.fintech_api.banking.application.api.BankConnections;
 import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidController;
-import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookService;
+import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookEventAdapter;
 import com.fintechapp.fintech_api.banking.infrastructure.web.PlaidWebhookVerificationService;
 import com.fintechapp.fintech_api.config.SecurityConfig;
 import com.fintechapp.fintech_api.security.JsonAuthenticationEntryPoint;
@@ -65,7 +65,7 @@ class PlaidWebhookSecurityTest {
 
   @MockitoBean private BankConnections connections;
 
-  @MockitoBean private PlaidWebhookService webhookService;
+  @MockitoBean private PlaidWebhookEventAdapter webhookService;
 
   @MockitoBean private PlaidWebhookVerificationService webhookVerificationService;
 

@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
-import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidRevocationClient;
+import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidRevocationAdapter;
 import com.fintechapp.fintech_api.banking.application.ports.BankRevocationGateway;
 import com.fintechapp.fintech_api.banking.domain.BankCredential;
 import com.fintechapp.fintech_api.config.PlaidConfig.PlaidSettings;
@@ -19,10 +19,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-class PlaidRevocationClientTest {
+class PlaidRevocationAdapterTest {
   private static final String TOKEN = "access-sandbox-sensitive-test-token";
   private MockRestServiceServer server;
-  private PlaidRevocationClient client;
+  private PlaidRevocationAdapter client;
 
   @BeforeEach
   void prepare() {

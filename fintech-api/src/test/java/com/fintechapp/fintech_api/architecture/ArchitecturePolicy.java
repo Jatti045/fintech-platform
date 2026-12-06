@@ -215,7 +215,7 @@ final class ArchitecturePolicy {
         caller.startsWith(root + ".banking.infrastructure.web.PlaidController")
             || caller.startsWith(root + ".banking.infrastructure.sync.PlaidSyncJobWorker")
             || caller.startsWith(root + ".banking.infrastructure.sync.PlaidRevocationWorker")
-            || caller.equals(root + ".service.UserService")
+            || caller.equals(root + ".useraccount.adapters.persistence.JpaUserAccountAdapter")
             || caller.equals(root + ".service.TransactionService")
             || caller.equals(root + ".service.CategorizationRuleService");
     if (!entryPoint) return false;
@@ -226,7 +226,7 @@ final class ArchitecturePolicy {
     return dependency.startsWith(root + ".banking.adapters.")
         || dependency.startsWith(root + ".banking.infrastructure.ledger.")
         || dependency.equals(root + ".repository.PlaidItemRepository")
-        || dependency.equals(root + ".banking.infrastructure.sync.PlaidService");
+        || dependency.equals(root + ".banking.infrastructure.sync.PlaidSyncPageBridge");
   }
 
   private void add(Set<String> result, String rule, String detail) {

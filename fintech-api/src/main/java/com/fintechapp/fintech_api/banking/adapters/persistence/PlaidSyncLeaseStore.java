@@ -15,15 +15,16 @@ import org.springframework.util.StringUtils;
  * Performs the individual database mutations of the Plaid sync lease (acquire, release, extend)
  * against the {@code plaid_items} table.
  *
- * <p>This logic lives in a <em>dedicated</em> bean — not inside {@link PlaidSyncLockService} — for
- * a specific reason: Spring's proxy-based {@code @Transactional} is silently skipped on
+ * <p>This logic lives in a <em>dedicated</em> bean — not inside {@link PlaidSyncLeaseCoordinator} —
+ * for a specific reason: Spring's proxy-based {@code @Transactional} is silently skipped on
  * self-invocation (a method calling another method on {@code this}). Historically {@code
- * PlaidSyncLockService.acquireWithTimeout()} called its own {@code @Transactional(REQUIRES_NEW)
- * tryAcquire()} via {@code this}, which bypassed the CGLIB proxy. The {@code @Modifying} JPQL lease
- * update then ran with no active transaction and Hibernate threw {@code
- * TransactionRequiredException: No active transaction for update or delete query} on every sync.
- * Routing every mutation through this bean means the lock service can only reach the database via
- * this bean's transactional proxy, so the boundary is impossible to bypass by accident.
+ * PlaidSyncLeaseCoordinator.acquireWithTimeout()} called its own
+ * {@code @Transactional(REQUIRES_NEW) tryAcquire()} via {@code this}, which bypassed the CGLIB
+ * proxy. The {@code @Modifying} JPQL lease update then ran with no active transaction and Hibernate
+ * threw {@code TransactionRequiredException: No active transaction for update or delete query} on
+ * every sync. Routing every mutation through this bean means the lock service can only reach the
+ * database via this bean's transactional proxy, so the boundary is impossible to bypass by
+ * accident.
  *
  * <p>Each operation executes inside a short, independent transaction (~1ms), ensuring database
  * connections are never held while waiting on locks or external HTTP calls.
