@@ -143,3 +143,15 @@ production credentials or provider calls. The PR job has no deploy step.
   keys and passes them only to its app containers. The Docker network
   remains isolated and both artifact versions use the same keys during
   the rehearsal.
+
+### F1 income association increment
+
+Income creation accepts the legacy optional budget field and retains the
+owner and month validation and idempotency fingerprint. It no longer persists
+a budget association or override on the income row, matching the update path
+and V15.1. Expense associations and stored spending delta behavior remain
+covered by the existing integration suite. The new endpoint regression
+flushes and reloads the income and budget to verify detachment and zero
+spending. Local Java 17 non-database suite passed 498 tests. The new
+PostgreSQL case requires hosted verification. No historical rows change.
+Amount bounds, the reference corpus, and the association census remain open.

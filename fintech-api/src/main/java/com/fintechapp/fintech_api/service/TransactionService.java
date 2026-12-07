@@ -332,10 +332,10 @@ public class TransactionService {
     transaction.setOriginalCurrency(originalCurrency);
     transaction.setOriginalAmount(originalAmount);
     transaction.setDescription(description);
-    transaction.setBudget(budget);
     transaction.setNameOverride(transaction.getName());
     transaction.setCategoryOverride(transaction.getCategory());
-    if (budget != null) {
+    if (isExpense) {
+      transaction.setBudget(budget);
       transaction.setBudgetOverrideId(budget.getId());
       transaction.setBudgetOverrideCategory(budget.getCategory());
     }
