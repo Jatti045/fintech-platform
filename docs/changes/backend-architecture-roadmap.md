@@ -169,3 +169,21 @@ regression exercises old and new claims across repair. Runner item-lease
 diagnostics and full barrier verification remain open, so B2 write
 integration remains gated. Locally, 498 Java 17 tests passed. The previous
 F1 revision passed hosted engineering verification (run 47851084928).
+
+### G2 provider response redaction
+
+Gateway exception messages omit raw provider error text and unstructured
+response bodies. The Banking HTTP adapter retains status 502 and supplies a
+fixed public reason. Classification still uses the upstream status and
+diagnostic code. The updated regressions assert safe public messages and
+classification parity. Local Java 17 verification passed 499 tests.
+
+### F1 finite input and valuation increment
+
+Transaction create and edit reject explicitly supplied nonfinite amounts,
+and new FX results must be finite before persistence or budget deltas.
+Budget create, edit and suggestion application reject nonfinite limits.
+Finite values retain the existing wire types, scale, and rounding rules.
+Range ceilings and reference contract decisions remain open. Local Java 17
+verification passed 500 tests, including the nonfinite transaction
+regression and the revised provider-response expectations.

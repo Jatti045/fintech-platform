@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fintechapp.fintech_api.banking.application.ports.ProviderFailure;
 import com.fintechapp.fintech_api.banking.domain.ImportedLedgerTreatment;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
@@ -543,10 +544,7 @@ class PlaidSyncPageBridgeTest {
   }
 
   @Test
-  void syncPage_plaidErrorResponse_surfacesActualPlaidError() {
-    // Plaid rejects the request (e.g. INVALID_API_KEYS). The error payload
-    // must be surfaced in the 502 message and the full body logged — not
-    // swallowed into a generic "unavailable" message.
+  void syncPage_plaidErrorResponse_retainsDiagnosticWithoutExposingProviderMessage() {
     String errorBody =
         """
         {"display_message":null,"error_code":"INVALID_API_KEYS",
@@ -563,14 +561,12 @@ class PlaidSyncPageBridgeTest {
                     "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
 
     assertEquals(HttpStatus.BAD_GATEWAY, ex.getStatusCode());
-    assertTrue(ex.getReason().contains("INVALID_API_KEYS"));
-    assertTrue(ex.getReason().contains("invalid client_id or secret provided"));
+    assertEquals("Plaid request failed.", ex.getReason());
+    assertEquals("INVALID_API_KEYS", ((ProviderFailure) ex.getCause()).diagnosticCode());
   }
 
   @Test
-  void syncPage_plaidErrorResponse_nonJsonBody_isSurfacedRaw() {
-    // An intermediary (e.g. a proxy error page) returning non-JSON must not
-    // be lost either.
+  void syncPage_plaidErrorResponse_nonJsonBodyIsRedacted() {
     stubSyncPageError("<html>502 Bad Gateway</html>");
 
     ResponseStatusException ex =
@@ -581,7 +577,7 @@ class PlaidSyncPageBridgeTest {
                     "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
 
     assertEquals(HttpStatus.BAD_GATEWAY, ex.getStatusCode());
-    assertTrue(ex.getReason().contains("<html>502 Bad Gateway</html>"));
+    assertEquals("Plaid request failed.", ex.getReason());
   }
 
   @Test

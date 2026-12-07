@@ -68,6 +68,10 @@ public class BudgetService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category and limit are required");
         }
 
+        if (!Double.isFinite(request.limit())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Limit must be finite");
+        }
+
         String canonicalCategory = CategoryNormalizer.normalize(request.category());
         if (canonicalCategory == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category and limit are required");
@@ -208,7 +212,7 @@ public class BudgetService {
         }
 
         if (request.limit() != null) {
-            if (request.limit() < 0) {
+            if (!Double.isFinite(request.limit()) || request.limit() < 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Limit must be a non-negative number");
             }
             if (request.limit() < existing.getSpent()) {
@@ -299,6 +303,9 @@ public class BudgetService {
             String canonical = CategoryNormalizer.normalize(item.category());
             if (canonical == null || item.limit() == null) {
                 continue;
+            }
+            if (!Double.isFinite(item.limit())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Limit must be finite");
             }
             String key = canonical.toLowerCase(Locale.ROOT);
 

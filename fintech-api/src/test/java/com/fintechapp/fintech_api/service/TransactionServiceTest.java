@@ -503,6 +503,26 @@ class TransactionServiceTest {
   }
 
   @Test
+  void createTransaction_rejectsNonFiniteAmountsBeforeValuation() {
+    for (double invalid : new double[] {Double.NaN, Double.POSITIVE_INFINITY}) {
+      for (boolean invalidOriginal : new boolean[] {false, true}) {
+        var request =
+            new CreateTransactionRequest(
+                "Salary", 2, 2026, "2026-03-01T08:00:00Z", "Income", "INCOME",
+                invalidOriginal ? 10.0 : invalid, null, null, null, "USD",
+                invalidOriginal ? invalid : 10.0);
+        var failure =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> transactionService.createTransaction(authUser, request));
+        assertEquals(HttpStatus.BAD_REQUEST, failure.getStatusCode());
+        assertTrue(failure.getReason().contains("positive number"));
+      }
+    }
+    org.mockito.Mockito.verifyNoInteractions(currencyConversionService);
+  }
+
+  @Test
   void createTransaction_mismatchedMonthInRequest_throwsBadRequest() {
     // Transaction date is April 1 01:00 UTC (month index 3), but request declares
     // month 2 (March)
