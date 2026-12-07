@@ -22,7 +22,7 @@ public class HealthController {
 			userRepository.count();
 			return new ApiMessageResponse(true, "API is healthy. Database connection is functional.");
 		} catch (Exception e) {
-			return new ApiMessageResponse(false, "API is running but database connection failed: " + e.getMessage());
+			return new ApiMessageResponse(false, "API is running but database connection failed.");
 		}
 	}
 }

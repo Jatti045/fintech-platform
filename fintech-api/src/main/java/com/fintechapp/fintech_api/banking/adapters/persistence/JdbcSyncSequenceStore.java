@@ -160,15 +160,8 @@ public final class JdbcSyncSequenceStore implements SyncSequenceStore {
               managedItem.setSyncError(false);
               plaidItemRepository.save(managedItem);
 
-              logger.info(
-                  "Plaid sync sequence applied for item_id={}: pages={}, new_cursor={}",
-                  itemId,
-                  pages.size(),
-                  managedItem.getCursor());
-
               cacheInvalidator.evictFinancialDataAfterCommit(userId);
-
-              registerCursorCommitMilestone(itemId, userId, unwrap(start), managedItem.getCursor());
+              registerCursorCommitMilestone(pages.size());
 
               return null;
             }));
@@ -178,8 +171,7 @@ public final class JdbcSyncSequenceStore implements SyncSequenceStore {
    * Logs a persistence milestone only after the surrounding transaction has actually committed, so
    * the INFO line is a reliable signal that the page's rows and the updated cursor are durable.
    */
-  private void registerCursorCommitMilestone(
-      String itemId, String userId, String oldCursor, String newCursor) {
+  private void registerCursorCommitMilestone(int pageCount) {
     if (!TransactionSynchronizationManager.isSynchronizationActive()) {
       return;
     }
@@ -187,12 +179,7 @@ public final class JdbcSyncSequenceStore implements SyncSequenceStore {
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            logger.info(
-                "Committed Plaid sync page for item_id={} user_id={}: cursor {} -> {}",
-                itemId,
-                userId,
-                oldCursor,
-                newCursor);
+            logger.info("Committed Plaid sync sequence: pages={}", pageCount);
           }
         });
   }
