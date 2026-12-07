@@ -144,6 +144,18 @@ class BankSyncSequenceTest {
     assertEquals(1, ledger.commits);
   }
 
+  @Test
+  void emptyInitializationWithoutACursorPreservesTheUninitializedCheckpoint() {
+    var ledger = new MemoryLedger();
+    ledger.checkpoint = null;
+    var feed = new FakeBank(new Page(List.of(), List.of(), List.of(), Map.of(), null, false));
+    var sync = new BankSyncSequence(feed, ledger);
+
+    assertFalse(sync.stage(CONNECTION, "lease", new BankSyncSequence.Attempt()).hasMore());
+    assertNull(ledger.checkpoint);
+    assertTrue(ledger.transactions.isEmpty());
+  }
+
   private static ImportedTransaction transaction(
       BankReference source, BankReference prior, boolean pending) {
     return new ImportedTransaction(

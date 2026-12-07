@@ -300,6 +300,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
   void paginationMutationDiscardsStagedPagesAndRestartsFromOriginalCursor() throws Exception {
     PlaidItem item = createItem();
     try {
+      jdbc.update("UPDATE plaid_items SET cursor=? WHERE id=?", "BEFORE_SEED", item.getId());
       assertTrue(leases.tryAcquire(item.getItemId(), "seed", Duration.ofMinutes(5)));
       service(
               () ->
@@ -310,7 +311,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
                                {"transaction_id":"removed","amount":5,"date":"2026-10-01"}],
                       "modified":[],"removed":[]
                       """),
-              "C0")
+              "BEFORE_SEED")
           .fetchAndApplySyncPage(item.getItemId(), "seed", new PlaidSyncPageBridge.SyncAttempt());
       assertTrue(leases.release(item.getItemId(), "seed"));
       jdbc.update("UPDATE plaid_items SET sync_error = true WHERE id = ?", item.getId());
@@ -549,6 +550,38 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
       assertTrue(current.isSyncError());
       assertTrue(financialState(item).stream().allMatch(List::isEmpty));
       assertNull(current.getSyncLockToken());
+    } finally {
+      cleanup(item);
+    }
+  }
+
+  @Test
+  void malformedTerminalPageDoesNotCommitStagedLedgerRowsOrCursor() throws Exception {
+    PlaidItem item = createItem();
+    try {
+      assertTrue(leases.tryAcquire(item.getItemId(), "L1", Duration.ofMinutes(5)));
+      var before = financialState(item);
+      AtomicInteger responses = new AtomicInteger();
+      PlaidSyncPageBridge worker =
+          service(
+              () -> responses.incrementAndGet() == 1
+                  ? page("C1", true, """
+                      "added":[{"transaction_id":"staged","amount":12,"date":"2026-10-01"}],
+                      "modified":[],"removed":[]
+                      """)
+                  : page("", false, """
+                      "added":[{"transaction_id":"terminal","amount":20,"date":"2026-10-01"}],
+                      "modified":[],"removed":[]
+                      """),
+              List.of("C0", "C1"));
+      var attempt = new PlaidSyncPageBridge.SyncAttempt();
+      assertTrue(worker.fetchAndApplySyncPage(item.getItemId(), "L1", attempt).hasMore());
+
+      assertThrows(ResponseStatusException.class,
+          () -> worker.fetchAndApplySyncPage(item.getItemId(), "L1", attempt));
+      assertEquals(2, responses.get());
+      assertEquals("C0", items.findById(item.getId()).orElseThrow().getCursor());
+      assertEquals(before, financialState(item));
     } finally {
       cleanup(item);
     }

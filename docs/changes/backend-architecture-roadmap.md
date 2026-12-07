@@ -353,3 +353,17 @@ Verification includes the PostgreSQL scheduler entry point without an
 ambient transaction, replacement lease preservation, and sequence-level
 atomicity tests. The mixed-worker rollout and broader roadmap packages
 retain the outstanding gates documented above.
+
+Java 17 targeted verification passed 44 unit and architecture tests at
+`30c6427b` with Mockito preloaded as a JVM agent. An independent source
+review found no blocking issues in the implementation and the published
+files matched the reviewed source. Hosted run 47893394302 passed the client,
+change-record and image jobs. Its backend job ran 990 tests with five
+skipped and rejected one pagination fixture whose seed returned the same
+cursor as its input despite carrying ledger changes. The seed now advances
+from a distinct checkpoint, preserving the original restart and replay
+assertions. Additional coverage exercises missing-cursor initialization and
+checks that malformed terminal provider data leaves the PostgreSQL ledger
+and checkpoint intact. Final candidate CI and independent verification
+apply to this increment. Cross-item identity/removal authority and the
+mixed-worker rollout rehearsal remain gates for the broader Banking roadmap.
