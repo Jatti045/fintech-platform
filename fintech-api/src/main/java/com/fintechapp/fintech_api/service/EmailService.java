@@ -36,9 +36,8 @@ public class EmailService {
             }
 
             mailSender.send(message);
-            logger.info("Email sent successfully to {}", to);
         } catch (MailException exception) {
-            logger.error("Error sending email to {}: {}", to, exception.getMessage());
+            logger.error("Mail operation {} failed ({})", "send", exception.getClass().getSimpleName());
         }
     }
 }
