@@ -251,3 +251,13 @@ use independent caches during rollout; complete the rolling update and
 allow the old keys to expire before relying on cross-version cache freshness.
 Rollback can encounter old keys until their TTL expires. Read-after-write
 freshness and the stale-fill race remain open pending an agreed target.
+
+### B3 reject invalid webhook claims before network lookup
+
+Unsigned timestamp and raw-body hash checks can reject invalid webhooks
+before a verification-key lookup. Acceptance still requires the ES256
+signature and a fresh timestamp after lookup. Tests with actual signatures
+verify stale and body-mismatched notifications require zero key fetches.
+The existing HTTP outcome is preserved. Dedicated transport deadlines,
+bounded uncached-key admission and provider retry classification remain open.
+Local Maven verification passed 506 tests.

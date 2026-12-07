@@ -78,21 +78,10 @@ public class PlaidWebhookVerificationService {
         return false;
       }
 
-      ECKey verificationKey = resolveVerificationKey(keyId.trim());
-      if (verificationKey == null) {
-        logger.warn("Plaid webhook rejected: no verification key available");
-        return false;
-      }
-      if (!jwt.verify(new ECDSAVerifier(verificationKey))) {
-        logger.warn("Plaid webhook rejected: JWT signature verification failed");
-        return false;
-      }
-
+      // These unsigned claims can only reject a request before a network lookup.
       JWTClaimsSet claims = jwt.getJWTClaimsSet();
       Date issuedAt = claims.getIssueTime();
-      if (issuedAt == null
-          || Math.abs(Instant.now().getEpochSecond() - issuedAt.toInstant().getEpochSecond())
-              > MAX_WEBHOOK_AGE_SECONDS) {
+      if (!isCurrent(issuedAt)) {
         logger.warn("Plaid webhook rejected: JWT iat missing or outside the 5 minute window");
         return false;
       }
@@ -113,11 +102,27 @@ public class PlaidWebhookVerificationService {
         logger.warn("Plaid webhook rejected: request body hash mismatch");
         return false;
       }
-      return true;
+      ECKey verificationKey = resolveVerificationKey(keyId.trim());
+      if (verificationKey == null) {
+        logger.warn("Plaid webhook rejected: no verification key available");
+        return false;
+      }
+      if (!jwt.verify(new ECDSAVerifier(verificationKey))) {
+        logger.warn("Plaid webhook rejected: JWT signature verification failed");
+        return false;
+      }
+
+      return isCurrent(issuedAt);
     } catch (Exception ex) {
       logger.warn("Plaid webhook verification failed ({})", ex.getClass().getSimpleName());
       return false;
     }
+  }
+
+  private static boolean isCurrent(Date issuedAt) {
+    return issuedAt != null
+        && Math.abs(Instant.now().getEpochSecond() - issuedAt.toInstant().getEpochSecond())
+            <= MAX_WEBHOOK_AGE_SECONDS;
   }
 
   private ECKey resolveVerificationKey(String keyId) {

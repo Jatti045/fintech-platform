@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,7 +35,7 @@ class PlaidWebhookVerificationServiceTest {
   private static final String KID = "test-kid-1";
 
   private ECPrivateKey privateKey;
-  private PlaidWebhookVerificationService service;
+  private TestPlaidWebhookVerificationService service;
 
   @BeforeEach
   void setUp() throws Exception {
@@ -95,6 +96,7 @@ class PlaidWebhookVerificationServiceTest {
     String body = "{\"webhook_type\":\"TRANSACTIONS\",\"webhook_code\":\"SYNC_UPDATES_AVAILABLE\"}";
     assertFalse(
         service.verify(sign(claimsFor(body)).serialize(), "{\"webhook_type\":\"TRANSACTIONS\"}"));
+    assertEquals(0, service.keyRequests);
   }
 
   @Test
@@ -111,6 +113,7 @@ class PlaidWebhookVerificationServiceTest {
             .claim("request_body_sha256", sha256Hex(body))
             .build();
     assertFalse(service.verify(sign(stale).serialize(), body));
+    assertEquals(0, service.keyRequests);
   }
 
   @Test
@@ -195,6 +198,7 @@ class PlaidWebhookVerificationServiceTest {
   private static final class TestPlaidWebhookVerificationService
       extends PlaidWebhookVerificationService {
     private final JsonNode keyNode;
+    private int keyRequests;
 
     TestPlaidWebhookVerificationService(JsonNode keyNode) {
       super(null, null);
@@ -203,6 +207,7 @@ class PlaidWebhookVerificationServiceTest {
 
     @Override
     protected JsonNode requestVerificationKey(String keyId) {
+      keyRequests++;
       return KID.equals(keyId) ? keyNode : null;
     }
   }
