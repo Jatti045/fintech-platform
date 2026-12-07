@@ -57,7 +57,7 @@ public final class JpaCurrencyAccountStore implements CurrencyAccountStore {
 
     @Override
     public void saveCurrency(String currency) {
-      user.setCurrency(currency);
+      user.changeBaseCurrency(currency);
       user = users.save(user);
     }
 

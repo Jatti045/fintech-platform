@@ -15,6 +15,7 @@ import com.fintechapp.fintech_api.profilepicture.application.api.UpdatedProfileP
 import com.fintechapp.fintech_api.security.JwtService;
 import com.fintechapp.fintech_api.security.TokenAuthenticationException;
 import com.fintechapp.fintech_api.service.*;
+import com.fintechapp.fintech_api.useraccount.domain.ProfileImage;
 import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
 import java.time.Instant;
 import java.util.UUID;
@@ -52,8 +53,7 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
     actor =
         createUser(
             "user-race-" + UUID.randomUUID() + "@example.com", "Password123!", "profile-owner");
-    actor.setProfilePic("https://example.com/old.png");
-    actor.setProfilePicPublicId("old-asset");
+    actor.replaceProfileImage(new ProfileImage("https://example.com/old.png", "old-asset"));
     actor = userRepository.saveAndFlush(actor);
     auth =
         new AuthenticatedUser(
@@ -134,7 +134,9 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
                 new ChangePasswordRequest("Password123!", "NewPassword123!", "NewPassword123!")),
         response -> {
           User saved = current();
-          assertTrue(passwordEncoder.matches("NewPassword123!", saved.getPassword()));
+          assertTrue(
+              passwordEncoder.matches(
+                  "NewPassword123!", userRepository.findPasswordHashById(saved.getId())));
           assertEquals(1, saved.getSessionVersion());
           assertEquals("new-asset", saved.getProfilePicPublicId());
           assertEquals("https://example.com/new.png", response.profilePic());
@@ -257,6 +259,23 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
     imageWorker.processOne();
     verify(cloud).deleteImage("x".repeat(300));
     verify(cloud, never()).deleteImage("old-asset");
+  }
+
+  @Test
+  void accountDeletionRollbackPreservesTheAccountAndDiscardsCleanupIntent() {
+    new TransactionTemplate(manager)
+        .executeWithoutResult(status -> {
+          users.deleteAccount(actor.getId(), auth);
+          status.setRollbackOnly();
+        });
+
+    assertEquals("old-asset", current().getProfilePicPublicId());
+    assertEquals(
+        0,
+        jdbc.queryForObject(
+            "SELECT count(*) FROM profile_image_cleanup_jobs WHERE public_id = ?",
+            Integer.class,
+            "old-asset"));
   }
 
   @Test
@@ -392,7 +411,8 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
                       Thread.currentThread().interrupt();
                       throw new RuntimeException(e);
                     }
-                    stale.setProfilePic("https://example.com/stale.png");
+                    stale.replaceProfileImage(
+                        new ProfileImage("https://example.com/stale.png", "stale-asset"));
                     userRepository.saveAndFlush(stale);
                     return null;
                   }));
@@ -415,7 +435,7 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
   void aStaleDetachedSnapshotCannotRestoreOtherAccountInformation() {
     User stale = current();
     currency.updateCurrency(auth, new UpdateCurrencyRequest("CAD"));
-    stale.setProfilePic("https://example.com/stale.png");
+    stale.replaceProfileImage(new ProfileImage("https://example.com/stale.png", "stale-asset"));
     assertThrows(OptimisticLockingFailureException.class, () -> userRepository.saveAndFlush(stale));
     assertEquals("CAD", current().getCurrency());
     assertEquals("old-asset", current().getProfilePicPublicId());

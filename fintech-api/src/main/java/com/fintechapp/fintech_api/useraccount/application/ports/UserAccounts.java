@@ -7,9 +7,6 @@ import java.util.Optional;
 public interface UserAccounts {
   Optional<Profile> findProfile(String ownerId);
 
-  /** Locks the account and persists deletion and cleanup intent together. */
-  boolean deleteAccount(String ownerId);
-
   Optional<Credentials> lockCredentials(String ownerId);
 
   void changePasswordAndRevokeSessions(String ownerId, String passwordHash);

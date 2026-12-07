@@ -12,7 +12,7 @@ import com.fintechapp.fintech_api.dto.user.UserSummaryResponse;
 import com.fintechapp.fintech_api.security.JsonAuthenticationEntryPoint;
 import com.fintechapp.fintech_api.security.JwtAuthenticationFilter;
 import com.fintechapp.fintech_api.security.JwtService;
-import com.fintechapp.fintech_api.service.AuthService;
+import com.fintechapp.fintech_api.useraccount.infrastructure.web.AuthService;
 import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;

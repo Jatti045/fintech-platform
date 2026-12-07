@@ -154,6 +154,8 @@ class AccountSetupIntegrationTest extends BaseIntegrationTest {
   void firstGoogleSignInRequiresSetupAndAcceptsExplicitZero() throws Exception {
     var token = mock(GoogleIdToken.class);
     var payload = new GoogleIdToken.Payload().setEmail("setup-google@example.com");
+    payload.setEmailVerified(true);
+    payload.setSubject("setup-google-subject");
     payload.set("name", "Google User");
     when(token.getPayload()).thenReturn(payload);
     when(googleVerifier.verify("mock-google-token")).thenReturn(token);
@@ -213,8 +215,8 @@ class AccountSetupIntegrationTest extends BaseIntegrationTest {
   @Test
   void grandfatheredAccountKeepsExistingSettings() throws Exception {
     var user = createUser("existing-setup@example.com", PASSWORD, "Existing");
-    user.setSetupComplete(true);
-    user.setCurrency("GBP");
+    user.completeSetup();
+    user.changeBaseCurrency("GBP");
     var monthStart =
         LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).atStartOfDay().toInstant(ZoneOffset.UTC);
     createMonthlyIncome(user, monthStart, 1200);

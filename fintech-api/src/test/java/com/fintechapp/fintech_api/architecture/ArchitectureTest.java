@@ -2,10 +2,12 @@ package com.fintechapp.fintech_api.architecture;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.fintechapp.fintech_api.model.User;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import java.io.IOException;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -27,6 +29,21 @@ class ArchitectureTest {
         .map(String::strip)
         .filter(l -> !l.isEmpty() && !l.startsWith("#"))
         .collect(Collectors.toCollection(TreeSet::new));
+  }
+
+  @Test
+  void userExposesOnlyNamedCreationAndStateOperations() throws NoSuchMethodException {
+    assertTrue(Modifier.isProtected(User.class.getDeclaredConstructor().getModifiers()));
+    assertEquals(0, User.class.getConstructors().length, "User must have no public constructors");
+    for (var method : User.class.getMethods()) {
+      assertFalse(method.getName().startsWith("set"), method::toString);
+    }
+
+    assertThrows(NoSuchMethodException.class, () -> User.class.getMethod("getPassword"));
+    var userType = CLASSES.get(User.class);
+    for (var call : userType.getConstructorCallsToSelf()) {
+      assertEquals(userType, call.getOriginOwner(), call::getDescription);
+    }
   }
 
   @Test

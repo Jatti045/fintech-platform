@@ -3,6 +3,7 @@ package com.fintechapp.fintech_api.useraccount.application;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -15,6 +16,7 @@ import com.fintechapp.fintech_api.useraccount.application.UserApplicationService
 import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.Failure;
 import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.PasswordChange;
 import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.Rejected;
+import com.fintechapp.fintech_api.useraccount.application.ports.AccountDeletion;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserAccounts;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserFinancialViews;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserPasswordHashes;
@@ -23,13 +25,14 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class UserApplicationServiceTest {
+  private final AccountDeletion deletion = mock(AccountDeletion.class);
   private final UserAccounts accounts = mock(UserAccounts.class);
   private final UserPasswordHashes passwords = mock(UserPasswordHashes.class);
   private final ProfileImageStorage storage = mock(ProfileImageStorage.class);
   private final UserProfileImages profiles = mock(UserProfileImages.class);
   private final UserFinancialViews views = mock(UserFinancialViews.class);
   private final UserApplicationService operations =
-      new UserApplicationService(accounts, passwords, storage, profiles, views);
+      new UserApplicationService(accounts, deletion, passwords, storage, profiles, views);
   private final Actor owner = new Actor("owner", 1);
 
   @Test
@@ -37,18 +40,41 @@ class UserApplicationServiceTest {
     var rejected = assertThrows(Rejected.class, () -> operations.deleteAccount("other", owner));
 
     assertEquals(Failure.FORBIDDEN, rejected.failure());
-    verifyNoInteractions(accounts, views);
+    verifyNoInteractions(deletion, accounts, views);
   }
 
   @Test
   void accountDeletionRequestsInvalidationOnlyAfterAcceptingTheWrite() {
-    when(accounts.deleteAccount("owner")).thenReturn(true);
+    var account = mock(AccountDeletion.LockedAccount.class);
+    when(deletion.lock("owner")).thenReturn(Optional.of(account));
 
     operations.deleteAccount("owner", owner);
 
-    var order = inOrder(accounts, views);
-    order.verify(accounts).deleteAccount("owner");
+    var order = inOrder(deletion, account, views);
+    order.verify(deletion).lock("owner");
+    order.verify(account).enqueueRemoteCleanup();
+    order.verify(account).removeOwnedData();
+    order.verify(account).removeAccount();
     order.verify(views).invalidateAfterCommit("owner");
+  }
+
+  @Test
+  void failedPurgeDoesNotRemoveTheAccountOrRequestInvalidation() {
+    var account = mock(AccountDeletion.LockedAccount.class);
+    var failure = new IllegalStateException("purge failed");
+    when(deletion.lock("owner")).thenReturn(Optional.of(account));
+    doThrow(failure).when(account).removeOwnedData();
+
+    assertSame(
+        failure,
+        assertThrows(IllegalStateException.class, () -> operations.deleteAccount("owner", owner)));
+
+    var order = inOrder(deletion, account);
+    order.verify(deletion).lock("owner");
+    order.verify(account).enqueueRemoteCleanup();
+    order.verify(account).removeOwnedData();
+    order.verifyNoMoreInteractions();
+    verifyNoInteractions(views);
   }
 
   @Test

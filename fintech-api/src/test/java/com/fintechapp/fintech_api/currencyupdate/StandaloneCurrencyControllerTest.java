@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.currencyupdate;
 
+import static com.fintechapp.fintech_api.support.UserFixtures.userWithId;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -67,11 +68,8 @@ class StandaloneCurrencyControllerTest {
                 },
                 Clock.systemUTC()));
 
-    user = new User();
-    user.setId("user-1");
-    user.setEmail("test@example.com");
-    user.setUsername("testuser");
-    user.setCurrency("USD");
+    user = userWithId("user-1");
+    user.changeBaseCurrency("USD");
   }
 
   @Test

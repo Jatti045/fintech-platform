@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
-import com.fintechapp.fintech_api.model.AuthProvider;
 import com.fintechapp.fintech_api.model.Budget;
 import com.fintechapp.fintech_api.model.Transaction;
 import com.fintechapp.fintech_api.model.User;
@@ -100,12 +99,8 @@ class BudgetAutoCreateConcurrencyIntegrationTest {
 
   private User newUser(String label) {
     String suffix = UUID.randomUUID().toString().substring(0, 8);
-    User user = new User();
-    user.setEmail(label + "-" + suffix + "@example.com");
-    user.setPassword("irrelevant");
-    user.setUsername(label + "-" + suffix);
-    user.setCurrency("USD");
-    user.setAuthProvider(AuthProvider.EMAIL);
+    String username = label + "-" + suffix;
+    User user = User.registerWithPassword(username + "@example.com", username, "irrelevant");
     user = userRepository.save(user);
     createdUsers.add(user);
     return user;

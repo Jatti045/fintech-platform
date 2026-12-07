@@ -1,12 +1,15 @@
 package com.fintechapp.fintech_api.model;
 
+import com.fintechapp.fintech_api.shared.domain.CurrencyCode;
+import com.fintechapp.fintech_api.useraccount.domain.EmailAddress;
+import com.fintechapp.fintech_api.useraccount.domain.InsightsDisclosure;
+import com.fintechapp.fintech_api.useraccount.domain.ProfileImage;
 import jakarta.persistence.*;
 import java.time.Instant;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.Objects;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.annotations.UuidGenerator;
@@ -15,8 +18,7 @@ import org.hibernate.annotations.UuidGenerator;
 @Table(name = "users")
 @org.hibernate.annotations.DynamicUpdate
 @Getter
-@Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User {
 
   @Id
@@ -37,6 +39,7 @@ public class User {
   // Security fields are updated only by the atomic credential update below the repository layer.
   // Ordinary profile/entity saves must never restore a stale password or session version.
   @Column(nullable = true, updatable = false)
+  @Getter(AccessLevel.NONE)
   private String password;
 
   @org.hibernate.annotations.ColumnDefault("0")
@@ -79,15 +82,68 @@ public class User {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
-  @OneToMany(mappedBy = "user")
-  private Set<Transaction> transactions = new HashSet<>();
+  public static User registerWithPassword(String email, String username, String passwordHash) {
+    return new User(
+        new EmailAddress(email).value(),
+        username,
+        AuthProvider.EMAIL,
+        requireText(passwordHash, "Password hash"));
+  }
 
-  @OneToMany(mappedBy = "user")
-  private Set<Budget> budgets = new HashSet<>();
+  public static User registerWithGoogle(String email, String username) {
+    return new User(email, username, AuthProvider.GOOGLE, null);
+  }
 
-  @OneToMany(mappedBy = "user")
-  private Set<PasswordResetToken> passwordResets = new HashSet<>();
+  private User(String email, String username, AuthProvider provider, String passwordHash) {
+    this.email = requireText(email, "Email");
+    this.username = requireText(username, "Username");
+    this.authProvider = provider;
+    this.password = passwordHash;
+  }
 
-  @OneToMany(mappedBy = "user")
-  private Set<UserMonthlyIncome> monthlyIncomes = new HashSet<>();
+  private static String requireText(String value, String field) {
+    if (value == null || value.isBlank()) {
+      throw new IllegalArgumentException(field + " is required.");
+    }
+    return value;
+  }
+
+  public void replaceProfileImage(ProfileImage image) {
+    profilePic = image.url();
+    profilePicPublicId = image.assetId();
+  }
+
+  public void removeProfileImage() {
+    profilePic = null;
+    profilePicPublicId = null;
+  }
+
+  /** The caller checks financial eligibility while holding the account lock. */
+  public void changeBaseCurrency(String currency) {
+    this.currency = new CurrencyCode(currency).value();
+  }
+
+  public void completeSetup() {
+    setupComplete = true;
+  }
+
+  public void grantInsightsConsent(String disclosureVersion, Instant updatedAt) {
+    if (!InsightsDisclosure.isCurrent(disclosureVersion)) {
+      throw new IllegalArgumentException("Please review the current AI privacy disclosure.");
+    }
+    Objects.requireNonNull(updatedAt);
+    aiProcessingEnabled = true;
+    aiConsentVersion = disclosureVersion;
+    aiConsentUpdatedAt = updatedAt;
+  }
+
+  public void withdrawInsightsConsent(Instant updatedAt) {
+    Objects.requireNonNull(updatedAt);
+    aiProcessingEnabled = false;
+    aiConsentUpdatedAt = updatedAt;
+  }
+
+  public boolean permitsInsights() {
+    return aiProcessingEnabled && InsightsDisclosure.isCurrent(aiConsentVersion);
+  }
 }
