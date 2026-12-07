@@ -173,16 +173,20 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
     var secondEntered = new CountDownLatch(1);
     var firstRelease = new CountDownLatch(1);
     var secondRelease = new CountDownLatch(1);
+    var firstFile = file();
+    var secondFile = file();
     when(cloud.uploadProfileImage(any(), eq(actor.getId())))
         .thenAnswer(inv -> {
           assertNoTransaction();
-          String name =
-              ((org.springframework.web.multipart.MultipartFile) inv.getArgument(0))
-                  .getOriginalFilename();
-          if ("first.png".equals(name)) {
+          ProfilePictureUpload request = inv.getArgument(0);
+          String name;
+          if (request == firstFile) {
+            name = "first.png";
             firstEntered.countDown();
             await(firstRelease);
           } else {
+            assertSame(secondFile, request);
+            name = "second.png";
             secondEntered.countDown();
             await(secondRelease);
           }
@@ -190,9 +194,9 @@ class UserUpdateConcurrencyIntegrationTest extends BaseIntegrationTest {
         });
     var pool = Executors.newFixedThreadPool(2);
     try {
-      var first = pool.submit(() -> users.uploadProfilePicture(actor.getId(), file(), auth));
+      var first = pool.submit(() -> users.uploadProfilePicture(actor.getId(), firstFile, auth));
       await(firstEntered);
-      var second = pool.submit(() -> users.uploadProfilePicture(actor.getId(), file(), auth));
+      var second = pool.submit(() -> users.uploadProfilePicture(actor.getId(), secondFile, auth));
       await(secondEntered);
       firstRelease.countDown();
       first.get(10, TimeUnit.SECONDS);
