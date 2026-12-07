@@ -104,3 +104,11 @@ Java 17 reproduced **492 passing non-database tests** before corrections and **4
 ### Follow-up after independent remediation review
 
 A fresh reviewer of af01fe887337d394cb474af63ddce37a2a008217 found that well-formed JSON can still fail inside Google SDK verification before signature checking. The SDK assumes exp and iat can be unboxed and aud is a string or list. The follow-up rejects absent time claims and incorrectly shaped audience claims before verification. A regression test exercises these inputs using the real SDK, and the existing tests confirm verification is still required for otherwise valid claim shapes. The full local non-database suite now passes **495 tests** on Java 17. PostgreSQL, Redis, the site checkout blocker, and the legacy Google identity decision remain open.
+
+### CI checkout remediation
+
+The maintainer authorized resolving CI failures on the existing PR branch. The additional acceptance criterion is that GitHub Actions can check out the merge candidate and execute all existing gates. Authentication behavior and the standalone site repository are outside this repair.
+
+AR-05 reproduced on head `1268df0c2e44e7f73aacdf84a2593e72439937b4`, main `60ef2d19b36535acce539f60931b80e013db280c`, and GitHub merge candidate `4ed652de3662cc95c94a73db0a5c899b6831e405`. In [CI run 47744171657](https://github.com/Jatti045/fintech-platform/actions/runs/47744171657), checkout exited 128 in the change-record, client and backend jobs during recursive credential cleanup. The same Git command failed locally. The parent repository recorded the path as a mode-160000 gitlink in commit `6c184dd` and updated it in `cca5d24`. It never declared a submodule URL. The standalone repository's local HEAD matches the gitlink and has no configured remote.
+
+Remove the gitlink from the parent repository index and ignore `/sites/fundleaf-budget/` there to prevent accidental restaging. The standalone site's Git history and files are preserved. No workflow change, app change, schema change or checkout workaround is required. Adopting the site as a submodule would require an intentional canonical remote and access contract. Reverting the parent-repo fix would restore the malformed gitlink and the checkout failure.
