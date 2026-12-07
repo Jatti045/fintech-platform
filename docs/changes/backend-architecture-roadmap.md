@@ -44,3 +44,61 @@ The maintainer requested a fresh Level 4 re-audit after PRs #37 and #36 merged, 
 - **AC-2:** Verified GitHub squash merges of #37 and #36 before commencing. #34 is also already merged. Hosted service-backed evidence is linked for the #36 merge candidate. Deployment, provider behavior, historical data and installed-client effects remain unverified.
 - **AC-3:** Added package ownership, exclusions, overlap rules, multi-agent merge ordering, approval dependencies and definition of done.
 - **AC-4:** The reconciled worktree passed 495 Java 17 tests, including 28 architecture tests, with local database suites excluded. No application, test, dependency or migration files were changed relative to refreshed main. The exact command and exclusions are in the roadmap. A separate read-only document reviewer checked counts, links and sequencing. The audit clarifies B2 sequencing and puts purge verification in L1. The reviewer did not repeat the backend test suite.
+
+## Implementation scope amendment
+
+The maintainer authorized implementation on PR #35's existing branch, with
+review readiness contingent on the agreed scope and current checks. The
+documentation-stage requirements and evidence above remain historical. This
+implementation starts from PR head `76a422c4b27de9a0514582419ec337e100a331dc`
+and live main `afaa656fd40c3fd0f81018fe9d5b56e1d4b862da`. Architecture review
+is Level 4. Implementation and verification use an isolated checkout.
+
+G1 acceptance for the first increment is a separate image lane that boots
+the same candidate image against a fresh schema and against a schema
+initialized by the base revision. The lane rehearses restoring a disposable
+pre-upgrade snapshot and booting the base image again. Keep the Java 17
+service-backed verification lane and the configured Java 21 container.
+
+### Work-package tracking
+
+| Package | Disposition and next acceptance gate |
+| --- | --- |
+| G1 | Checkout repair and Java 17 service-backed lane already present. Image rehearsal added. Requires a successful hosted image run and release-owner confirmation of a supported predecessor and retained artifact. |
+| G2 | Actionable for public/log redaction. Probe status changes, diagnostic retention and tested alert routing remain operational decisions. |
+| I1 | Blocked on explicit verified enrollment authority, a recovery path for legacy Google-only users and installed-client continuity evidence. Email matching cannot establish binding. |
+| I2 | Conditional on ingress and hash-cost evidence plus approval of operational limits and outage behavior. |
+| B1 | Actionable for PostgreSQL characterization and transactional design. Persisted fencing, mixed-version worker behavior and the concurrency gate are open. |
+| B2 | Fixture work can proceed. Checkpoint and ledger write changes depend on B1, provider contract validation and a disposition for ambiguous events. |
+| B3 | Verification fixtures are actionable. Transient verifier HTTP outcomes need the provider-facing decision. |
+| F1 | Synthetic financial reference cases can proceed. Amount bounds, owner/period census and any data cleanup need reviewed evidence and applicable policy. |
+| F2 | Depends on F1 and spending/limit authority, including suggestion and rounding behavior. |
+| F3 | Depends on reference fixtures, valuation date and provider/user override policy. Historical corrections require separate approval. |
+| H1 | Actionable for characterization, date/ID tie-breaking and constructor parity. Incompatible route and period behavior requires a versioned decision. |
+| C1 | Typed format actionable once key ownership and compatibility are pinned. Freshness work needs a measured race and accepted target. |
+| L1 | Actionable per characterized operation; Ledger write changes depend on affected F1/F3 semantics. |
+| L2 | Conditional on parity fixtures and measured scan/lock cost. |
+| P1 | Conditional on Insights enablement and approved consent ordering, recovery and retention policies. |
+| B4 | Measurement can start alongside G2. Write changes depend on B2 and an approved unknown-exchange disposition. |
+| M1 | Cutover blocked on F1–F3, reconciled shadow totals, mixed-version rehearsal and explicit cutover approval. |
+| B5 | Conditional on a selected second provider and approved overlap policy. |
+
+### G1 verification and rollout
+
+The rehearsal boots the current Dockerfile against fresh PostgreSQL 16 and
+Redis 7, checks the status and logical success of the existing health
+response, and compares Flyway history after upgrading from the PR base
+image. It restores the synthetic pre-upgrade PostgreSQL snapshot into the
+disposable database, boots the same base image, and compares migration
+history again. This is a restore rehearsal. An image-only rollback against
+an upgraded schema and use of the actual retained release artifact require
+separate compatibility evidence. The network is internal and uses no
+production credentials or provider calls. The PR job has no deploy step.
+
+- Java 17 offline Maven baseline passed 495 tests, including 28 architecture
+  tests. Database integration suites and application context smoke were
+  excluded. The existing hosted engineering workflow succeeded on the
+  original PR head (run 47751116112).
+- Shell syntax and whitespace checks passed locally. Local image execution
+  was blocked by the unavailable Docker daemon; starting OrbStack from the
+  sandbox failed with a permission error. Run the new job on the pushed SHA.
