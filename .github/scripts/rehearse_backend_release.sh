@@ -10,6 +10,11 @@ app="$prefix-api"
 base_image="$prefix:base"
 candidate_image="$prefix:candidate"
 scratch=$(mktemp -d)
+# Runtime-only fixture keys. The isolated databases contain no provider data.
+export PLAID_ACCESS_TOKEN_SECRET
+PLAID_ACCESS_TOKEN_SECRET=$(openssl rand -hex 32)
+export JWT_SECRET_KEY
+JWT_SECRET_KEY=$(openssl rand -hex 32)
 
 cleanup() {
   docker rm -f -v "$app" "$redis" "$postgres" >/dev/null 2>&1 || true
@@ -52,7 +57,7 @@ start_and_probe() {
     -e "DB_URL=jdbc:postgresql://postgres:5432/$database" \
     -e DB_USERNAME=postgres -e DB_PASSWORD=rehearsal \
     -e "APP_DATABASE_MIGRATE_ON_STARTUP=$migrate" \
-    -e REDIS_HOST=redis "$image"
+    -e REDIS_HOST=redis -e PLAID_ACCESS_TOKEN_SECRET -e JWT_SECRET_KEY "$image"
   for attempt in {1..45}; do
     if response=$(docker run --rm --network "$network" "$probe_image" \
       --fail --silent --max-time 2 http://api:8080/api/health) &&

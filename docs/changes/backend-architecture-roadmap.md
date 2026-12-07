@@ -137,3 +137,9 @@ production credentials or provider calls. The PR job has no deploy step.
   suites cover the affected write seam. Repair/job admission atomicity,
   post-repair stale-result fencing and disconnect/admission handling remain
   in B1. No B2 checkpoint semantics or ledger mutation order changed.
+- **G1 follow-up:** The second hosted rehearsal (job 146730222082)
+  applied migrations and then hit the runtime's Plaid encryption-key
+  startup guard. The rehearsal now generates ephemeral Plaid and JWT
+  keys and passes them only to its app containers. The Docker network
+  remains isolated and both artifact versions use the same keys during
+  the rehearsal.
