@@ -1,26 +1,59 @@
-name: Architecture boundaries
+name: Engineering verification
 
 on:
   pull_request:
-    paths:
-      - 'fintech-api/**'
-      - '.github/workflows/architecture.yml'
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [dev, main]
-    paths:
-      - 'fintech-api/**'
-      - '.github/workflows/architecture.yml'
 
 permissions:
   contents: read
 
+concurrency:
+  group: engineering-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  architecture:
+  change-record:
+    name: Change record
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 .github/scripts/check_change_record.py
+
+  backend:
+    name: Backend verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: fintech-api
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: fintech_api_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/fintech_api_test
+      TEST_DB_USERNAME: postgres
+      TEST_DB_PASSWORD: postgres
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: '6379'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -31,5 +64,26 @@ jobs:
           java-version: '17'
           cache: maven
           cache-dependency-path: fintech-api/pom.xml
-      - name: Check production boundaries and rule counterexamples
-        run: ./mvnw --batch-mode -Dtest=ArchitectureTest,ArchitecturePolicyTest clean test
+      - name: Compile and verify unit, database and architecture tests
+        run: ./mvnw --batch-mode -Dtest.requireRedis=true clean verify
+
+  client:
+    name: Client verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit --project tsconfig.json
+      - run: npm run lint
+      - run: npm test -- --runInBand --watchman=false
