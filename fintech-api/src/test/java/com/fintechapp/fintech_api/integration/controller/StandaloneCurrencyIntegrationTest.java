@@ -38,6 +38,7 @@ class StandaloneCurrencyIntegrationTest extends BaseIntegrationTest {
     var owner = owner();
     var other = owner();
     var before = userRepository.findById(owner.getId()).orElseThrow();
+    String originalPasswordHash = userRepository.findPasswordHashById(owner.getId());
     mark("same");
     assertEquals("USD", change(owner, "usd").at("/data/currency").asString());
     assertEquals(
@@ -74,7 +75,7 @@ class StandaloneCurrencyIntegrationTest extends BaseIntegrationTest {
     Instant.parse(data.get("updatedAt").asString());
     var after = userRepository.findById(owner.getId()).orElseThrow();
     assertEquals(before.getUpdateVersion() + 1, after.getUpdateVersion());
-    assertEquals(before.getPassword(), after.getPassword());
+    assertEquals(originalPasswordHash, userRepository.findPasswordHashById(after.getId()));
     assertEquals(before.getSessionVersion(), after.getSessionVersion());
     assertEquals("USD", userRepository.findById(other.getId()).orElseThrow().getCurrency());
   }

@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.currencyupdate.domain;
 
+import com.fintechapp.fintech_api.shared.domain.CurrencyCode;
 import java.util.Locale;
 
 public final class RequestedCurrency {
@@ -8,8 +9,11 @@ public final class RequestedCurrency {
   public static String normalize(String currency) {
     if (currency == null || currency.isBlank()) throw new MissingCode();
     String code = currency.trim().toUpperCase(Locale.ROOT);
-    if (!code.matches("^[A-Z]{3}$")) throw new InvalidCode();
-    return code;
+    try {
+      return new CurrencyCode(code).value();
+    } catch (IllegalArgumentException invalid) {
+      throw new InvalidCode();
+    }
   }
 
   public static final class MissingCode extends RuntimeException {}

@@ -9,6 +9,8 @@ import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.*;
 import com.fintechapp.fintech_api.security.*;
 import com.fintechapp.fintech_api.service.*;
+import com.fintechapp.fintech_api.useraccount.domain.ProfileImage;
+import com.fintechapp.fintech_api.useraccount.infrastructure.web.AuthService;
 import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
 import java.time.Instant;
 import java.util.*;
@@ -222,13 +224,15 @@ class SessionRevocationIntegrationTest extends BaseIntegrationTest {
     // A detached profile snapshot models an upload started before the reset.
     User stale = userRepository.findById(actor.getId()).orElseThrow();
     change(old, "Password123!", "NewPassword123!").andExpect(status().isOk());
-    stale.setProfilePic("https://example.com/profile.png");
+    stale.replaceProfileImage(new ProfileImage("https://example.com/profile.png", "stale-asset"));
     assertThrows(
         org.springframework.dao.OptimisticLockingFailureException.class,
         () -> userRepository.saveAndFlush(stale));
     User current = userRepository.findById(actor.getId()).orElseThrow();
     assertEquals(1, current.getSessionVersion());
-    assertTrue(passwordEncoder.matches("NewPassword123!", current.getPassword()));
+    assertTrue(
+        passwordEncoder.matches(
+            "NewPassword123!", userRepository.findPasswordHashById(current.getId())));
     current(old, 401);
     current(login(actor, "NewPassword123!"), 200);
   }

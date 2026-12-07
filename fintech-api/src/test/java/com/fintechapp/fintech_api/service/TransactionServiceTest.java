@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.service;
 
+import static com.fintechapp.fintech_api.support.UserFixtures.userWithId;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -73,11 +74,8 @@ class TransactionServiceTest {
         transactionService, "entityManager", entityManager);
 
     authUser = new AuthenticatedUser("user-123", "user@example.com", 1234567890L);
-    user = new User();
-    user.setId("user-123");
-    user.setEmail("user@example.com");
-    user.setUsername("testuser");
-    user.setCurrency("USD");
+    user = userWithId("user-123", "user@example.com");
+    user.changeBaseCurrency("USD");
     lenient()
         .when(
             currencyConversionService.convert(
@@ -159,7 +157,7 @@ class TransactionServiceTest {
   void createTransaction_mixedCurrency_normalizesAmountIntoUserAggregationCurrency() {
     // User aggregates in CAD; the transaction is authored in USD.
     // Deterministic rate: 1 USD = 1.25 CAD.
-    user.setCurrency("CAD");
+    user.changeBaseCurrency("CAD");
     Budget budgetA = new Budget();
     budgetA.setId("budget-a");
     budgetA.setCategory("Groceries");

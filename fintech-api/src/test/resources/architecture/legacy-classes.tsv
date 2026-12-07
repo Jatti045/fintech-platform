@@ -153,7 +153,6 @@ com.fintechapp.fintech_api.security.JwtService	Existing framework composition/se
 com.fintechapp.fintech_api.security.RecoveryClientSource	Existing framework composition/security detail; retain outer role during migration	Increment 9
 com.fintechapp.fintech_api.security.TokenAuthenticationException	Existing framework composition/security detail; retain outer role during migration	Increment 9
 com.fintechapp.fintech_api.service.AiPrivacyService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
-com.fintechapp.fintech_api.service.AuthService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
 com.fintechapp.fintech_api.service.BudgetService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 7
 com.fintechapp.fintech_api.service.BudgetSuggestionService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 7
 com.fintechapp.fintech_api.service.CategorizationRuleService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
@@ -192,7 +191,6 @@ com.fintechapp.fintech_api.service.PlaidSyncDeferredException	Existing mixed wor
 com.fintechapp.fintech_api.service.ProfileImageCleanupJobs	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
 com.fintechapp.fintech_api.service.ProfileImageCleanupJobs$Claim	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
 com.fintechapp.fintech_api.service.ProfileImageCleanupWorker	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
-com.fintechapp.fintech_api.service.ProfilePictureStore	Existing mixed workflow/technical service; migrate owning feature slice	Increment 8
 com.fintechapp.fintech_api.service.StalePlaidSyncPageException	Existing mixed workflow/technical service; migrate owning feature slice	Increment 13
 com.fintechapp.fintech_api.service.TransactionClassificationService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
 com.fintechapp.fintech_api.service.TransactionClassificationService$Decision	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
