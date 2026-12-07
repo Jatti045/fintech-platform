@@ -4,14 +4,12 @@ import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.common.ApiMessageResponse;
 import com.fintechapp.fintech_api.dto.user.ChangePasswordRequest;
 import com.fintechapp.fintech_api.dto.user.UserDataResponse;
-import com.fintechapp.fintech_api.dto.user.UserSummaryResponse;
 import com.fintechapp.fintech_api.profilepicture.application.api.ProfilePictureUpload;
 import com.fintechapp.fintech_api.profilepicture.application.api.UpdatedProfilePicture;
 import com.fintechapp.fintech_api.useraccount.application.UserApplicationService;
 import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.Actor;
 import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.PasswordChange;
 import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.Rejected;
-import com.fintechapp.fintech_api.useraccount.application.ports.UserAccounts;
 import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,7 +28,8 @@ public class TransactionalUserFacade {
 
   public UserDataResponse getCurrentUser(AuthenticatedUser authenticatedUser) {
     var profile = execute(() -> operations.getCurrentUser(actor(authenticatedUser)));
-    return new UserDataResponse(true, "Current user fetched successfully.", toUserSummary(profile));
+    return new UserDataResponse(
+        true, "Current user fetched successfully.", UserSummaryMapper.toResponse(profile));
   }
 
   @Transactional
@@ -52,7 +51,8 @@ public class TransactionalUserFacade {
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public UserDataResponse deleteProfilePicture(String userId, AuthenticatedUser authenticatedUser) {
     var profile = execute(() -> operations.deleteProfilePicture(userId, actor(authenticatedUser)));
-    return new UserDataResponse(true, "Profile picture deleted.", toUserSummary(profile));
+    return new UserDataResponse(
+        true, "Profile picture deleted.", UserSummaryMapper.toResponse(profile));
   }
 
   @Transactional
@@ -89,19 +89,5 @@ public class TransactionalUserFacade {
                 HttpStatus.UNAUTHORIZED, failure.getMessage());
       };
     }
-  }
-
-  private static UserSummaryResponse toUserSummary(UserAccounts.Profile user) {
-    return new UserSummaryResponse(
-        user.id(),
-        user.username(),
-        user.email(),
-        user.profilePicture(),
-        user.currency(),
-        user.setupComplete(),
-        user.expectedIncome(),
-        user.actualIncome(),
-        user.createdAt(),
-        user.updatedAt());
   }
 }

@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.service;
 
+import static com.fintechapp.fintech_api.support.UserFixtures.userWithId;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -98,9 +99,8 @@ class PlaidSyncPageBridgeTest {
             transferReconciliation,
             Optional.empty());
 
-    user = new User();
-    user.setId("user-1");
-    user.setCurrency("USD");
+    user = userWithId("user-1");
+    user.changeBaseCurrency("USD");
 
     item = new PlaidItem();
     item.setItemId("item-1");

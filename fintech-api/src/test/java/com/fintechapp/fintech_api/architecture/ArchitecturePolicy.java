@@ -46,7 +46,9 @@ final class ArchitecturePolicy {
   }
 
   private boolean plainJdk(String name) {
-    return List.of("java.lang.", "java.math.", "java.time.", "java.util.", "java.text.").stream()
+    return name.equals("java.nio.charset.StandardCharsets")
+        || name.equals("java.nio.charset.Charset")
+        || List.of("java.lang.", "java.math.", "java.time.", "java.util.", "java.text.").stream()
             .anyMatch(name::startsWith)
         || Set.of("void", "boolean", "byte", "char", "short", "int", "long", "float", "double")
             .contains(name);
@@ -215,7 +217,7 @@ final class ArchitecturePolicy {
         caller.startsWith(root + ".banking.infrastructure.web.PlaidController")
             || caller.startsWith(root + ".banking.infrastructure.sync.PlaidSyncJobWorker")
             || caller.startsWith(root + ".banking.infrastructure.sync.PlaidRevocationWorker")
-            || caller.equals(root + ".useraccount.adapters.persistence.JpaUserAccountAdapter")
+            || caller.startsWith(root + ".useraccount.adapters.persistence.JpaAccountDeletion")
             || caller.equals(root + ".service.TransactionService")
             || caller.equals(root + ".service.CategorizationRuleService");
     if (!entryPoint) return false;

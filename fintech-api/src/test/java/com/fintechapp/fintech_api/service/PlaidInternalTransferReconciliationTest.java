@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.service;
 
+import static com.fintechapp.fintech_api.support.UserFixtures.userWithId;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -37,8 +38,7 @@ class PlaidInternalTransferReconciliationTest {
     service =
         new InternalTransferReconciliationService(
             transactions, budgets, users, ingest, cache, null);
-    user = new User();
-    user.setId("user-1");
+    user = userWithId("user-1");
     budget = new Budget();
     budget.setId("budget-1");
     when(users.findByIdForUpdate("user-1")).thenReturn(Optional.of(user));
@@ -173,8 +173,7 @@ class PlaidInternalTransferReconciliationTest {
   void differentUsersNeverPair_evenIfRepositoryReturnedForeignRow() {
     Transaction out = leg("out", TransactionType.EXPENSE, 15),
         in = leg("in", TransactionType.INCOME, 15);
-    User foreign = new User();
-    foreign.setId("user-2");
+    User foreign = userWithId("user-2");
     in.setUser(foreign);
     rows(out, in);
     service.reconcile("user-1");

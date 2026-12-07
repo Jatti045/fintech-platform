@@ -8,7 +8,9 @@ Before engineering work, identify the applicable workflows and follow them witho
 |---|---|
 | Any engineering task, including read-only investigations, proposals, tests, and frontend work | Architecture review at the depth warranted by scope and risk |
 | A request to modify the repository | Implementation and architecture review |
-| Review or independent verification of a pull request | Pull request review and architecture review. Also apply implementation if remediation is explicitly authorized. |
+| Review or independent verification of a pull request | `review-pr` and architecture review. Also apply implementation if remediation is explicitly authorized. |
+
+For pull request reviews, use `review-pr` from `.agents/skills/review-pr/SKILL.md` when discoverable. Resolve a supplied URL or number, or the current branch’s PR. A review request defaults to read-only. If native discovery is unavailable, read the [repository entry point](docs/engineering/skills/review-pr/SKILL.md). Both entry points delegate to the canonical review procedure linked below. Apply that procedure once.
 
 For each selected workflow, use its native skill if available. Otherwise read its repository instructions directly in this turn: [architecture review](docs/engineering/skills/architecture-review/SKILL.md), [implementation](docs/engineering/skills/implementation/SKILL.md), or [pull request review](docs/engineering/skills/pull-request-review/SKILL.md). Report any workflow you cannot load through either route. Never claim to have applied an unavailable workflow.
 

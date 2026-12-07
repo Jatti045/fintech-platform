@@ -9,7 +9,30 @@
 
 ## Local skill discovery
 
-The repository instructions require workflow selection for ordinary requests. The canonical sources are under [skills/](skills/) because the managed workspace blocks `.agents/` writes. Agents should read those sources automatically when native discovery is unavailable. For native discovery, install the three directories under `.agents/skills/` from a writable checkout and keep the authoritative instructions in sync, or move them there and update the direct links in `AGENTS.md`.
+Start Codex in the repository or a worktree containing `.agents/skills/review-pr/SKILL.md`. Invoke `$review-pr https://github.com/Jatti045/fintech-platform/pull/34`, `$review-pr 34`, or ask “Review the PR for this branch.” The native entry point delegates to the [canonical independent review procedure](skills/pull-request-review/SKILL.md). When native discovery is unavailable, AGENTS.md routes ordinary review requests directly to the same procedure. Architecture review and implementation keep their existing repository instruction paths. A bare review invocation is read-only. State remediation and remote write authority explicitly when needed.
+
+For this repository, link each native discovery directory to its canonical source. Run this once from the Fundleaf root in your normal Terminal:
+
+```sh
+(
+set -e
+mkdir -p .agents/skills
+for skill in review-pr architecture-review implementation; do
+  destination=".agents/skills/$skill"
+  target="../../docs/engineering/skills/$skill"
+  if [ -L "$destination" ] && [ "$(readlink "$destination")" = "$target" ]; then
+    continue
+  fi
+  if [ -e "$destination" ] || [ -L "$destination" ]; then
+    printf 'Existing skill needs review: %s\n' "$destination" >&2
+    exit 1
+  fi
+  ln -s "$target" "$destination"
+done
+)
+```
+
+Open a fresh Codex Desktop thread in this project and search for each skill with `$`. Reopen the application if the selector still shows cached results. The project links share their sources with AGENTS.md fallback routing. A second user-level installation would create another discovery entry.
 
 Codex reads the repository instruction chain at session startup. Same-directory overrides take precedence, and deeper instructions apply more specifically. Native implicit skill selection uses descriptions and is discretionary. The explicit repository rule provides a routing contract for agents that load it. It does not enforce tool execution or bind clients that ignore repository instructions. See [Codex skills](https://developers.openai.com/codex/skills) and [repository instructions](https://developers.openai.com/codex/guides/agents-md).
 

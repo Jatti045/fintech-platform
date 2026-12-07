@@ -4,16 +4,19 @@ import com.fintechapp.fintech_api.profilepicture.application.api.ProfileImageSto
 import com.fintechapp.fintech_api.profilepicture.application.api.ProfilePicturePolicy;
 import com.fintechapp.fintech_api.profilepicture.application.api.ProfilePictureUpload;
 import com.fintechapp.fintech_api.profilepicture.application.api.UpdatedProfilePicture;
+import com.fintechapp.fintech_api.useraccount.application.ports.AccountDeletion;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserAccounts;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserFinancialViews;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserPasswordHashes;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserProfileImages;
+import com.fintechapp.fintech_api.useraccount.domain.NewPasswordPolicy;
 
 public final class UserApplicationService {
   private static final System.Logger logger =
       System.getLogger(UserApplicationService.class.getName());
 
   private final UserAccounts accounts;
+  private final AccountDeletion deletion;
   private final UserPasswordHashes passwordHashes;
   private final ProfileImageStorage imageStorage;
   private final UserProfileImages profileImages;
@@ -21,11 +24,13 @@ public final class UserApplicationService {
 
   public UserApplicationService(
       UserAccounts accounts,
+      AccountDeletion deletion,
       UserPasswordHashes passwordHashes,
       ProfileImageStorage imageStorage,
       UserProfileImages profileImages,
       UserFinancialViews financialViews) {
     this.accounts = accounts;
+    this.deletion = deletion;
     this.passwordHashes = passwordHashes;
     this.imageStorage = imageStorage;
     this.profileImages = profileImages;
@@ -40,9 +45,11 @@ public final class UserApplicationService {
 
   public void deleteAccount(String userId, Actor authenticatedUser) {
     requireSameUser(userId, authenticatedUser);
-    if (!accounts.deleteAccount(userId)) {
-      throw new Rejected(Failure.NOT_FOUND, "User not found.");
-    }
+    var account =
+        deletion.lock(userId).orElseThrow(() -> new Rejected(Failure.NOT_FOUND, "User not found."));
+    account.enqueueRemoteCleanup();
+    account.removeOwnedData();
+    account.removeAccount();
     financialViews.invalidateAfterCommit(userId);
   }
 
@@ -101,6 +108,10 @@ public final class UserApplicationService {
 
     if (!request.newPassword().equals(request.confirmPassword())) {
       throw new Rejected(Failure.INVALID_INPUT, "New passwords do not match.");
+    }
+
+    if (!NewPasswordPolicy.accepts(request.newPassword())) {
+      throw new Rejected(Failure.INVALID_INPUT, NewPasswordPolicy.LENGTH_MESSAGE);
     }
 
     if (!passwordHashes.matches(request.currentPassword(), credentials.passwordHash())) {

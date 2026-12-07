@@ -33,3 +33,14 @@ Documentation only. Revert this change to withdraw the roadmap. Package risk, mi
 ## Independent review and disposition
 
 Pending fresh independent review of the published revision and human disposition.
+
+### Re-audit scope amendment
+
+The maintainer requested a fresh Level 4 re-audit after PRs #37 and #36 merged, with documentation updates only on this existing draft. The original criteria above remain unchanged. The reviewed main is `afaa656fd40c3fd0f81018fe9d5b56e1d4b862da`, and the original draft head is `0ee3d8a50fb1a19497f85fbdc5b9feb47de967cd`. A dedicated worktree reconciled main without rewriting the draft's history. Independent read-only investigations covered Security/Operations, Ledger/Finance, Banking, and Accounts/module governance. The roadmap incorporates their source evidence and a commissioning matrix. Historic checkout blocker R36 is resolved; R37 is consolidated with S-01; R38 records confirmed recovery recipient logging.
+
+### Re-audit verification
+
+- **AC-1:** Retained the 35 original and eight independent-review IDs. Updated resolution status against current main, including resolved checkout and partial federation and constructor work. Added R38 with source anchors.
+- **AC-2:** Verified GitHub squash merges of #37 and #36 before commencing. #34 is also already merged. Hosted service-backed evidence is linked for the #36 merge candidate. Deployment, provider behavior, historical data and installed-client effects remain unverified.
+- **AC-3:** Added package ownership, exclusions, overlap rules, multi-agent merge ordering, approval dependencies and definition of done.
+- **AC-4:** The reconciled worktree passed 495 Java 17 tests, including 28 architecture tests, with local database suites excluded. No application, test, dependency or migration files were changed relative to refreshed main. The exact command and exclusions are in the roadmap. A separate read-only document reviewer checked counts, links and sequencing. The audit clarifies B2 sequencing and puts purge verification in L1. The reviewer did not repeat the backend test suite.

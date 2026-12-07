@@ -4,7 +4,7 @@ import com.fintechapp.fintech_api.dto.auth.*;
 import com.fintechapp.fintech_api.dto.common.ApiMessageResponse;
 import com.fintechapp.fintech_api.dto.user.UserDataResponse;
 import com.fintechapp.fintech_api.security.RecoveryClientSource;
-import com.fintechapp.fintech_api.service.AuthService;
+import com.fintechapp.fintech_api.useraccount.infrastructure.web.AuthService;
 import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;

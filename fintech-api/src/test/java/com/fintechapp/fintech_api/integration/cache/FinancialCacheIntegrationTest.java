@@ -50,6 +50,8 @@ import org.springframework.transaction.support.TransactionTemplate;
     propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
 class FinancialCacheIntegrationTest extends BaseIntegrationTest {
 
+  private static final String RECURRING_KEY_PREFIX = CacheConfig.RECURRING_PAYMENTS_CACHE + "::";
+
   @Autowired private StringRedisTemplate redisTemplate;
 
   @MockitoSpyBean private TransactionRepository spyTransactionRepository;
@@ -67,7 +69,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     }
     Assumptions.assumeTrue(redisAvailable(), "Redis not reachable — cache tests skipped");
     redisTemplate.delete(redisTemplate.keys(CacheConfig.FINANCIAL_SUMMARY_CACHE + "::*"));
-    redisTemplate.delete(redisTemplate.keys("recurringPayments::*"));
+    redisTemplate.delete(redisTemplate.keys(RECURRING_KEY_PREFIX + "*"));
   }
 
   private boolean redisAvailable() {
@@ -400,7 +402,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
             keyPrefix + owner.getId() + ":2024:0", keyPrefix + owner.getId() + ":2024:11");
     var preserved =
         java.util.List.of(
-            keyPrefix + other.getId() + ":2024:0", "recurringPayments::" + owner.getId());
+            keyPrefix + other.getId() + ":2024:0", RECURRING_KEY_PREFIX + owner.getId());
     var allKeys = java.util.stream.Stream.concat(ownerKeys.stream(), preserved.stream()).toList();
     allKeys.forEach(key -> redisTemplate.opsForValue().set(key, "income eviction fixture"));
 
@@ -459,7 +461,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
             + currentYear()
             + ":"
             + currentMonthIndex();
-    String recurring = "recurringPayments::" + user.getId();
+    String recurring = RECURRING_KEY_PREFIX + user.getId();
     String otherSummary =
         CacheConfig.FINANCIAL_SUMMARY_CACHE
             + "::"
@@ -468,7 +470,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
             + currentYear()
             + ":"
             + currentMonthIndex();
-    String otherRecurring = "recurringPayments::" + other.getId();
+    String otherRecurring = RECURRING_KEY_PREFIX + other.getId();
     var keys = java.util.List.of(summary, recurring, otherSummary, otherRecurring);
     keys.forEach(key -> redisTemplate.opsForValue().set(key, "setup eviction fixture"));
     var request =
@@ -559,7 +561,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     verify(spyTransactionRepository, times(1))
         .findByUser_IdAndTypeAndDateGreaterThanEqualOrderByDateAsc(anyString(), any(), any());
 
-    String key = "recurringPayments::" + user.getId();
+    String key = RECURRING_KEY_PREFIX + user.getId();
     String cached = redisTemplate.opsForValue().get(key);
     Assertions.assertNotNull(cached);
     Assertions.assertTrue(cached.contains("RecurringPaymentsResponse$Data"));
@@ -569,7 +571,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     Assertions.assertTrue(ttl > 840 && ttl <= 900, "Unexpected recurring TTL: " + ttl);
 
     User other = createUser("cache-recurring-other@example.com", "Password123!", "other");
-    String otherKey = "recurringPayments::" + other.getId();
+    String otherKey = RECURRING_KEY_PREFIX + other.getId();
     mockMvc
         .perform(get("/api/recurring-payments").header(authHeaderName(), authHeader(other)))
         .andExpect(status().isOk())
@@ -619,7 +621,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
   @Test
   void recurringReadFallsBackDuringRedisTimeoutAndCachesAfterRecovery() throws Exception {
     User user = createUser("cache-recurring-recovery@example.com", "Password123!", "recovery");
-    String key = "recurringPayments::" + user.getId();
+    String key = RECURRING_KEY_PREFIX + user.getId();
     var request = get("/api/recurring-payments").header(authHeaderName(), authHeader(user));
     // CLIENT PAUSE affects the whole server. Exercise it only when a dedicated server is required.
     if (Boolean.getBoolean("test.requireRedis")) {
@@ -677,7 +679,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
 
     Set<String> summaryKeys =
         redisTemplate.keys(CacheConfig.FINANCIAL_SUMMARY_CACHE + "::" + user.getId() + ":*");
-    Set<String> recurringKeys = redisTemplate.keys("recurringPayments::" + user.getId());
+    Set<String> recurringKeys = redisTemplate.keys(RECURRING_KEY_PREFIX + user.getId());
     Assertions.assertEquals(1, summaryKeys == null ? 0 : summaryKeys.size());
     Assertions.assertEquals(1, recurringKeys == null ? 0 : recurringKeys.size());
 
@@ -694,7 +696,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     // Verify Redis caches are evicted
     Set<String> summaryKeysAfter =
         redisTemplate.keys(CacheConfig.FINANCIAL_SUMMARY_CACHE + "::" + user.getId() + ":*");
-    Set<String> recurringKeysAfter = redisTemplate.keys("recurringPayments::" + user.getId());
+    Set<String> recurringKeysAfter = redisTemplate.keys(RECURRING_KEY_PREFIX + user.getId());
     Assertions.assertEquals(0, summaryKeysAfter == null ? 0 : summaryKeysAfter.size());
     Assertions.assertEquals(0, recurringKeysAfter == null ? 0 : recurringKeysAfter.size());
   }
@@ -706,8 +708,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     var other = createUser("cache-currency-other@example.com", "Password123!", "currency-other");
     String prefix = CacheConfig.FINANCIAL_SUMMARY_CACHE + "::";
     var keys =
-        java.util.List.of(
-            prefix + owner.getId() + ":2024:0", "recurringPayments::" + owner.getId());
+        java.util.List.of(prefix + owner.getId() + ":2024:0", RECURRING_KEY_PREFIX + owner.getId());
     String otherKey = prefix + other.getId() + ":2024:0";
     redisTemplate.opsForValue().set(otherKey, "other");
     keys.forEach(key -> redisTemplate.opsForValue().set(key, "owner"));
@@ -811,8 +812,8 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
             + currentYear()
             + ":"
             + currentMonthIndex();
-    String recurring = "recurringPayments::" + user.getId();
-    String otherRecurring = "recurringPayments::" + other.getId();
+    String recurring = RECURRING_KEY_PREFIX + user.getId();
+    String otherRecurring = RECURRING_KEY_PREFIX + other.getId();
     for (String key : java.util.List.of(summary, recurring, otherRecurring)) {
       redisTemplate.opsForValue().set(key, "before historical classification");
     }
@@ -863,8 +864,8 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
             + currentYear()
             + ":"
             + currentMonthIndex();
-    String recurring = "recurringPayments::" + owner.getId();
-    String otherRecurring = "recurringPayments::" + other.getId();
+    String recurring = RECURRING_KEY_PREFIX + owner.getId();
+    String otherRecurring = RECURRING_KEY_PREFIX + other.getId();
     var ownerKeys = java.util.List.of(summary, recurring);
     ownerKeys.forEach(key -> redisTemplate.opsForValue().set(key, "before no-op"));
     redisTemplate.opsForValue().set(otherRecurring, "other");

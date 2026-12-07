@@ -10,7 +10,6 @@ import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransaction
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.transaction.CreateTransactionRequest;
-import com.fintechapp.fintech_api.model.AuthProvider;
 import com.fintechapp.fintech_api.model.Budget;
 import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.BudgetRepository;
@@ -78,12 +77,8 @@ class BudgetSpentConcurrencyIntegrationTest {
         .thenAnswer(inv -> inv.getArgument(0));
 
     String suffix = UUID.randomUUID().toString().substring(0, 8);
-    user = new User();
-    user.setEmail("concurrency-" + suffix + "@example.com");
-    user.setPassword("irrelevant");
-    user.setUsername("concurrency-" + suffix);
-    user.setCurrency("USD");
-    user.setAuthProvider(AuthProvider.EMAIL);
+    String username = "concurrency-" + suffix;
+    user = User.registerWithPassword(username + "@example.com", username, "irrelevant");
     user = userRepository.save(user);
     authUser = new AuthenticatedUser(user.getId(), user.getEmail(), 0L);
   }

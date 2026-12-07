@@ -558,7 +558,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
         () -> {
           await(start);
           try {
-            bankConnections.disconnect(auth.userId(), item.getId());
+            translate(() -> bankConnections.disconnect(auth.userId(), item.getId()));
             return 200;
           } catch (ResponseStatusException ex) {
             return ex.getStatusCode().value();

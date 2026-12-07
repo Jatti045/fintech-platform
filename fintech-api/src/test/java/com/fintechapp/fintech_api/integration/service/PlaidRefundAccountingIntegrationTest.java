@@ -292,7 +292,7 @@ class PlaidRefundAccountingIntegrationTest extends BaseIntegrationTest {
   @Test
   void refundCurrencyNormalizationPreservesTheCreditSign() {
     User user = user();
-    user.setCurrency("CAD");
+    user.changeBaseCurrency("CAD");
     userRepository.saveAndFlush(user);
     org.mockito.Mockito.when(currencyConversionService.convert(40, "USD", "CAD")).thenReturn(54.0);
     apply(

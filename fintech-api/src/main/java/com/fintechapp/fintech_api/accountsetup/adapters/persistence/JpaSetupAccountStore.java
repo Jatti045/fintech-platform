@@ -62,7 +62,7 @@ public final class JpaSetupAccountStore implements SetupAccountStore {
 
     @Override
     public void changeCurrency(String currency) {
-      user.setCurrency(currency);
+      user.changeBaseCurrency(currency);
     }
 
     @Override
@@ -73,7 +73,7 @@ public final class JpaSetupAccountStore implements SetupAccountStore {
     @Override
     public void markComplete() {
       // The locked entity remains managed by the endpoint transaction. JPA flushes this change.
-      user.setSetupComplete(true);
+      user.completeSetup();
     }
 
     @Override
