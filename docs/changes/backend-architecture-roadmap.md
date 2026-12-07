@@ -238,3 +238,16 @@ fixture tests the classified failure and the PostgreSQL fixture checks
 rollback of an earlier insert, budget changes and the checkpoint.
 Same-owner cross-item reconnect and removal authority remain open.
 Local Maven verification passed 506 tests.
+
+### C1 typed cache format
+
+The two known caches use separate concrete response types in new versioned
+namespaces. The serializers disable polymorphic decoding and reject
+incompatible objects, so malformed entries fall back to PostgreSQL. Redis
+error logs omit keys and payload details. The real-Redis regression seeds an
+incompatible value and checks recovery. Local Java 17 verification passed
+506 tests. Cache prefixes and TTLs require no data migration. Mixed versions
+use independent caches during rollout; complete the rolling update and
+allow the old keys to expire before relying on cross-version cache freshness.
+Rollback can encounter old keys until their TTL expires. Read-after-write
+freshness and the stale-fill race remain open pending an agreed target.

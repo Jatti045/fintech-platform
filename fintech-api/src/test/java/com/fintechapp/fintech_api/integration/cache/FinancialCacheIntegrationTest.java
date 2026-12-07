@@ -95,6 +95,32 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     return month.withDayOfMonth(1).atStartOfDay().toInstant(ZoneOffset.UTC);
   }
 
+  @Test
+  void incompatibleSummaryPayloadFallsBackToPostgresAndIsReplaced() throws Exception {
+    User user = createUser("cache-type@example.com", "Password123!", "cache-type");
+    String key = CacheConfig.FINANCIAL_SUMMARY_CACHE + "::"
+        + user.getId() + ":" + currentYear() + ":" + currentMonthIndex();
+    String incompatible = "{\"@class\":\"synthetic.IncompatibleType\"}";
+    redisTemplate.opsForValue().set(key, incompatible);
+    try {
+      mockMvc.perform(
+              get("/api/financial-summary")
+                  .header(authHeaderName(), authHeader(user))
+                  .param("month", String.valueOf(currentMonthIndex()))
+                  .param("year", String.valueOf(currentYear())))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.totalAmount").value(0.0));
+      verify(reports, times(1))
+          .report(any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+      String cached = redisTemplate.opsForValue().get(key);
+      Assertions.assertNotNull(cached);
+      Assertions.assertFalse(cached.contains("@class"));
+    } finally {
+      redisTemplate.delete(key);
+      userRepository.deleteById(user.getId());
+    }
+  }
+
   // ── Miss → hit → mutation invalidation ──────────────────────────────────
 
   @Test
