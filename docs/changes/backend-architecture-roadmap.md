@@ -201,3 +201,14 @@ The concurrency fixture checks that stale workers leave the newer snapshot
 intact and repair revokes the lease without overwriting the checkpoint.
 The existing local non-database gate passed 500 tests. Real PostgreSQL
 verification and a mixed-version worker rollout rehearsal remain open.
+
+### H1 constructors and F1 financial reference
+
+Setup and income baseline records enforce invariants on direct
+construction. Factory precedence, existing HTTP error mappings and
+zero-based periods remain covered. The financial report reference fixes
+expected USD results for a stored foreign-currency purchase and refund,
+and confirms that a repayment remains in the ledger while it contributes
+zero to report and budget totals. Local Java 17 verification passed
+502 tests. The PostgreSQL report fixture awaits hosted verification.
+The prior B1 revision passed all four hosted checks (run 47857430794).

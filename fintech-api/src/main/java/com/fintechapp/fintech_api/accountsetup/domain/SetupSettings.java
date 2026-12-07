@@ -5,16 +5,20 @@ import java.util.Currency;
 import java.util.Locale;
 
 public record SetupSettings(double monthlyIncome, String currency) {
-  public static SetupSettings from(BigDecimal monthlyIncome, String currency) {
-    double income = monthlyIncome.doubleValue();
-    if (!Double.isFinite(income) || income < 0) throw new InvalidIncome();
-    String normalized = currency.toUpperCase(Locale.ROOT);
+  public SetupSettings {
+    if (!Double.isFinite(monthlyIncome) || monthlyIncome < 0) throw new InvalidIncome();
+    if (currency == null) throw new InvalidCurrency();
+    currency = currency.toUpperCase(Locale.ROOT);
     try {
-      Currency.getInstance(normalized);
+      Currency.getInstance(currency);
     } catch (IllegalArgumentException exception) {
       throw new InvalidCurrency();
     }
-    return new SetupSettings(income, normalized);
+  }
+
+  public static SetupSettings from(BigDecimal monthlyIncome, String currency) {
+    if (monthlyIncome == null) throw new InvalidIncome();
+    return new SetupSettings(monthlyIncome.doubleValue(), currency);
   }
 
   public static final class InvalidIncome extends RuntimeException {}

@@ -60,6 +60,36 @@ class FinancialReportIntegrationTest extends BaseIntegrationTest {
   }
 
   @Test
+  void referenceReportUsesStoredValuationAndExcludesRepayments() {
+    Budget budget = createBudget(user, "Food", 100, START);
+    Transaction purchase =
+        createTransaction(user, budget, "Purchase", START, "Food", TransactionType.EXPENSE, 12.34);
+    purchase.setBaseCurrency("USD");
+    purchase.setOriginalCurrency("CAD");
+    purchase.setOriginalAmount(17.01);
+    transactionRepository.save(purchase);
+    Transaction refund =
+        createTransaction(user, budget, "Refund", START, "Food", TransactionType.EXPENSE, -2.34);
+    refund.setBaseCurrency("USD");
+    refund.setOriginalCurrency("CAD");
+    refund.setOriginalAmount(3.22);
+    transactionRepository.save(refund);
+    Transaction repayment =
+        createTransaction(user, null, "Card repayment", START, "Transfer", TransactionType.EXPENSE, 50);
+    repayment.setTransfer(true);
+    repayment.setCreditCardPayment(true);
+    transactionRepository.save(repayment);
+
+    var reference = report();
+    assertEquals(2, reference.transactionCount());
+    assertEquals(12.34, reference.grossExpenses());
+    assertEquals(2.34, reference.expenseCredits());
+    assertEquals(10.0, reference.summary().netSpent());
+    assertEquals(10.0, reference.budgets().get(0).spent());
+    assertTrue(transactionRepository.findById(repayment.getId()).isPresent());
+  }
+
+  @Test
   void completeReportReconcilesRefundsTransfersBudgetsAndMoreThanTwentyRows() throws Exception {
     Budget b = createBudget(user, "Food", 100, START);
     for (int i = 0; i < 25; i++)
