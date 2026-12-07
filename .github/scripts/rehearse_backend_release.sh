@@ -47,10 +47,11 @@ CREATE DATABASE upgrade;
 SQL
 
 start_and_probe() {
-  local image=$1 database=$2
+  local image=$1 database=$2 migrate=${3:-false}
   docker run -d --name "$app" --network "$network" --network-alias api \
     -e "DB_URL=jdbc:postgresql://postgres:5432/$database" \
     -e DB_USERNAME=postgres -e DB_PASSWORD=rehearsal \
+    -e "APP_DATABASE_MIGRATE_ON_STARTUP=$migrate" \
     -e REDIS_HOST=redis "$image"
   for attempt in {1..45}; do
     if response=$(docker run --rm --network "$network" "$probe_image" \
@@ -74,17 +75,20 @@ migration_history() {
 }
 
 echo "Fresh startup with the candidate image"
+start_and_probe "$candidate_image" fresh true
 start_and_probe "$candidate_image" fresh
 migration_history fresh > "$scratch/fresh-history"
 test -s "$scratch/fresh-history"
 
 echo "Create and snapshot the schema from base $base_sha"
+start_and_probe "$base_image" upgrade true
 start_and_probe "$base_image" upgrade
 migration_history upgrade > "$scratch/base-history"
 test -s "$scratch/base-history"
 docker exec "$postgres" pg_dump --format=custom -U postgres upgrade > "$scratch/base.dump"
 
 echo "Upgrade the base schema with the same candidate image"
+start_and_probe "$candidate_image" upgrade true
 start_and_probe "$candidate_image" upgrade
 migration_history upgrade > "$scratch/upgraded-history"
 diff -u "$scratch/fresh-history" "$scratch/upgraded-history"
