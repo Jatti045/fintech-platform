@@ -1,5 +1,21 @@
 # Fundleaf engineering instructions
 
+## Mandatory workflow selection
+
+Before engineering work, identify the applicable workflows and follow them without waiting for a skill mention.
+
+| Request | Required workflows |
+|---|---|
+| Any engineering task, including read-only investigations, proposals, tests, and frontend work | Architecture review at the depth warranted by scope and risk |
+| A request to modify the repository | Implementation and architecture review |
+| Review or independent verification of a pull request | Pull request review and architecture review. Also apply implementation if remediation is explicitly authorized. |
+
+For each selected workflow, use its native skill if available. Otherwise read its repository instructions directly in this turn: [architecture review](docs/engineering/skills/architecture-review/SKILL.md), [implementation](docs/engineering/skills/implementation/SKILL.md), or [pull request review](docs/engineering/skills/pull-request-review/SKILL.md). Report any workflow you cannot load through either route. Never claim to have applied an unavailable workflow.
+
+Implementation owns the change lifecycle. Pull request review owns independent review of the PR revision. Architecture review supplies assessment for both. Load each workflow once, reuse current evidence, and revisit only findings affected by new information or code changes. Self-review does not qualify as independent review. Workflow selection grants no additional authority to commit, push, open PRs, merge, deploy, perform destructive operations, or access sensitive production information.
+
+For substantial work, state the workflows applied, the architecture review level, key constraints and planned verification. Record consequential assessment results and limitations in the Engineering Change Record when required.
+
 ## Project and sources of truth
 
 Fundleaf helps people track transactions, budgets and income, view financial summaries, and connect bank accounts. The mobile app presents those workflows. The backend owns authorization, financial rules, durable state and provider coordination.
@@ -57,7 +73,7 @@ Verify current behavior in source, tests, migrations and configuration. Read the
 | Client setup and development | `client/`, `npm ci` then `npm start`. Native integrations need the configured dev build, for example `npm run android`. |
 | Client verification | `client/`, `npm test -- --runInBand`, `npm run lint`, and `npx tsc --noEmit --project tsconfig.json`. |
 
-Follow the repository's formatter and secret checks. Verify test environment targets before running suites that write data. When the review skill is installed under `.agents/skills/architecture-review/`, invoke `$architecture-review` in Codex or explicitly point another agent to its `SKILL.md`.
+Follow the repository's formatter and secret checks. Verify test environment targets before running suites that write data.
 
 ## Change and pull request workflow
 

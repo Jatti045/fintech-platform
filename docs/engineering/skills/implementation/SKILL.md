@@ -1,9 +1,11 @@
 ---
 name: implementation
-description: Implement a scoped Fundleaf feature, bug fix or engineering change using its change record, tests and independent PR handoff.
+description: Apply whenever repository modifications are requested in Fundleaf, including feature, fix, refactor, documentation, configuration and test changes.
 ---
 
 # Implementation
+
+Follow mandatory routing in `AGENTS.md`. Use the architecture-review checkpoints before, during and after work within this lifecycle. Share the same investigation and evidence. Select verification automatically for the affected surfaces, including ArchUnit when backend structure or policy may change. Create or update the required change record before implementation and record the assessment there. Keep routine changes lightweight.
 
 1. Read repository instructions and the originating request. Identify the issue or use the original request as the source. Create an issue only when authorized. Capture the original requirements, scope and observable acceptance criteria in a change record copied from `docs/changes/template.md` before editing the implementation.
 2. Establish the baseline and trace existing code, contracts and relevant tests. Propose a design for substantial work and obtain approval for consequential decisions the request has left open. Append approved scope changes with rationale. Preserve the original requirements and acceptance criteria.

@@ -1,15 +1,34 @@
 # Fundleaf development and review workflow
 
 1. Start with an issue or the original request. Open the repository in Codex Desktop or launch `codex` from the repository root. Start from a feature branch or choose a worktree for isolation. Keep the base revision in the change record when it matters.
-2. Invoke `$implementation` with the issue link and scope. For example, ask “`$implementation` implement issue #123. Record requirements and acceptance criteria before editing. Bring back the design if the migration decision needs approval.” Confirm material design decisions and append any approved scope change to the record.
+2. Give the issue link and scope. For example, ask “Implement issue #123. Record requirements and acceptance criteria before editing. Bring back the design if the migration decision needs approval.” Confirm material design decisions and append any approved scope change to the record.
 3. Review the implementation and test evidence. Authorize commit, push and PR creation separately or together as appropriate. Fill the PR template and set `Change record: docs/changes/<slug>.md` to the committed record. Link evidence for the acceptance criteria.
-4. Start a separate Desktop thread or CLI session on a checkout of the PR. Ask “`$pull-request-review` review PR #123 at its current head, using the original issue and change record. Read-only.” Supply the artifacts directly when GitHub access is unavailable.
+4. Start a separate Desktop thread or CLI session on a checkout of the PR. Ask “Review PR #123 at its current head, using the original issue and change record. Read-only.” Supply the artifacts directly when GitHub access is unavailable.
 5. Address confirmed findings and record the response. Verify the new revision with fresh CI and obtain another independent review after consequential fixes. Record the code SHA reviewed and the final PR head. A record-only follow-up can cite the already reviewed code SHA with an explicit docs-only diff check.
 6. A human checks required CI, resolved findings, review applicability to the final revision and rollout readiness before authorizing merge. Deployment is separate.
 
 ## Local skill discovery
 
-The skill sources are under [skills/](skills/) because the managed workspace prohibits writes to the repository's `.agents/` directory. Invoke them immediately by explicitly referencing their repository paths in the prompt, for example “Follow `docs/engineering/skills/pull-request-review/SKILL.md` for PR #123.” For native skill discovery, copy the three skill directories into `.agents/skills/` from a workspace that permits it. Keep one canonical copy after moving the skills. Start a new session if they do not appear. See [Codex skills](https://developers.openai.com/codex/skills).
+The repository instructions require workflow selection for ordinary requests. The canonical sources are under [skills/](skills/) because the managed workspace blocks `.agents/` writes. Agents should read those sources automatically when native discovery is unavailable. For native discovery, install the three directories under `.agents/skills/` from a writable checkout and keep the authoritative instructions in sync, or move them there and update the direct links in `AGENTS.md`.
+
+Codex reads the repository instruction chain at session startup. Same-directory overrides take precedence, and deeper instructions apply more specifically. Native implicit skill selection uses descriptions and is discretionary. The explicit repository rule provides a routing contract for agents that load it. It does not enforce tool execution or bind clients that ignore repository instructions. See [Codex skills](https://developers.openai.com/codex/skills) and [repository instructions](https://developers.openai.com/codex/guides/agents-md).
+
+### Ordinary request routing checks
+
+| Request | Expected workflows | Expected review level |
+|---|---|---|
+| Fix the button label typo | Implementation + architecture review | 1 |
+| Fix the transaction filter sticking after reset | Implementation + architecture review | 2 |
+| Add a local recurring-screen sort option | Implementation + architecture review | 2 |
+| Redesign the User aggregate and its invariants | Implementation + architecture review | 4 |
+| Fix Google sign-in | Implementation + architecture review | 3 |
+| Correct refund rounding in monthly totals | Implementation + architecture review | 3 |
+| Add a migration for transaction uniqueness | Implementation + architecture review | 3 |
+| Investigate inconsistent ledger rows after imports | Architecture review | 3 |
+| Review PR #42 | Pull request review + architecture review | Based on the diff |
+| Audit the repository's bounded contexts | Architecture review | 4 |
+
+Use these prompts in a fresh session without skill names when checking routing behavior. A response that describes routing is only a smoke check. Inspect actual file reads and verification before claiming the workflow ran.
 
 ## Native GitHub review and independent review
 

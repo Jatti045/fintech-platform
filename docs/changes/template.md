@@ -13,7 +13,7 @@ Type: feature / fix / refactor / security / performance / dependency / infrastru
 
 ## Design and implementation
 
-<!-- For substantial changes, link evidence about current behavior and explain the proposed design, alternatives, affected components, and architectural, financial, security and privacy implications. Link the ADR or issue where details already exist. -->
+<!-- For substantial changes, link evidence about current behavior and explain the proposed design, alternatives, affected components, applied workflows, architecture review level and findings, and architectural, financial, security and privacy implications. Link the ADR or issue where details already exist. -->
 
 ## Verification
 

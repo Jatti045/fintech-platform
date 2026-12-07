@@ -1,11 +1,30 @@
 ---
 name: architecture-review
-description: Independently review the architecture of a file, component, module, feature, diff, pull request, proposal, subsystem, or repository. Use for evidence-based reviews of design, boundaries, financial correctness, and production readiness.
+description: Apply architecture assessment to every Fundleaf engineering task, including implementation, investigations, proposals and PR reviews. Scale the assessment from a localized check to a comprehensive audit.
 ---
 
 # Architecture review
 
 Act as an independent principal engineer. Evaluate the implementation and the assumptions behind it. Read the repository-root `AGENTS.md` and applicable scoped instructions. Review is read-only by default. Run safe verification when useful. Edit production code only when explicitly requested.
+
+## Select review depth
+
+Select the highest level justified by actual scope, complexity and risk. Escalate when investigation reveals a consequential dependency, invariant, security exposure or compatibility issue.
+
+| Level | Use when | Assess |
+|---|---|---|
+| 1 · Minimal | Trivial localized edits such as copy or spacing | The immediate boundary, conventions and a focused check. Use a brief note if useful. |
+| 2 · Standard | Ordinary features, bug fixes and localized refactoring | Affected components, dependencies, ownership, scope and regression tests. |
+| 3 · Detailed | Multiple components, external integrations, persistence, application boundaries, auth, financial logic or public contracts | Dependency and transaction boundaries, invariants, alternatives, compatibility, security and operations. |
+| 4 · Comprehensive | Major architecture changes, subsystem refactors, bounded-context changes, domain-model redesigns or broad audits | Systematic use-case and dependency analysis, supported findings, alternatives and sequenced remediation. |
+
+## Assessment throughout implementation
+
+- **Before:** Identify affected components, approved decisions, constraints and risks. Choose an approach that fits those boundaries and avoids unnecessary complexity.
+- **During:** Preserve dependency direction and invariants. Reassess affected boundaries on consequential deviations and record any required scope decision.
+- **After:** Compare the actual diff with the intended design. Investigate introduced violations, run applicable architecture and regression tests, and address confirmed in-scope issues. Record material decisions and unresolved concerns in the change record when required.
+
+Treat these as checkpoints in the same assessment. Reuse evidence across stages and workflows. Independent PR review verifies its own revision and evidence. Do not recursively invoke a workflow, conduct a broad audit for a local edit, or add a separate report to a trivial change.
 
 ## Procedure
 

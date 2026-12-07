@@ -1,13 +1,13 @@
 ---
 name: pull-request-review
-description: Independently review a Fundleaf pull request from its issue, change record, complete diff, current source and CI in a fresh session.
+description: Apply whenever a Fundleaf pull request is reviewed or independently verified. Work from the issue, change record, complete diff, current source and CI in a fresh session.
 ---
 
 # Independent pull request review
 
 Start in a fresh session without the implementation conversation. Read the original issue or originating request, change record, PR description and full diff, repository instructions, relevant decisions, checked-out source and actual CI results. Record base SHA, head SHA and checked CI revision. Preserve read-only review by default. Flag unavailable or mismatched evidence.
 
-Evaluate each acceptance criterion and any authorized scope amendment. Trace changed code and relevant callers across failure, concurrency, authorization, privacy, financial, persistence and compatibility paths. Examine meaningful test assertions and negative cases. Challenge unnecessary complexity and confirm documentation against the source. Use the sibling architecture-review skill for architectural assessment, evidence format and severity. Treat the implementer's summary as a claim to verify.
+Evaluate each acceptance criterion and any authorized scope amendment. Trace changed code and relevant callers across failure, concurrency, authorization, privacy, financial, persistence and compatibility paths. Examine meaningful test assertions and negative cases. Challenge unnecessary complexity and confirm documentation against the source. Apply the architecture-review workflow at the PR’s risk level and use its evidence format and severity rules. Use one review of the diff, covering architecture as part of independent verification. Treat the implementer's summary as a claim to verify.
 
 Report findings with severity, confidence, practical impact, file/line evidence, recommended correction and regression test. Distinguish pre-existing debt from introduced problems and state merge blockers. Record one disposition:
 
