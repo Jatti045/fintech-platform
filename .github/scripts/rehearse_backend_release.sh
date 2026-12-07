@@ -85,6 +85,10 @@ start_and_probe "$candidate_image" fresh
 migration_history fresh > "$scratch/fresh-history"
 test -s "$scratch/fresh-history"
 
+echo "Validate the aggregate-only financial census against the fresh schema"
+sql fresh < docs/audits/fintech-api/financial-association-census.sql > "$scratch/census"
+grep -Fxq '0|0|0|0|0|0' "$scratch/census"
+
 echo "Create and snapshot the schema from base $base_sha"
 start_and_probe "$base_image" upgrade true
 start_and_probe "$base_image" upgrade

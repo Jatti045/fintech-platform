@@ -6,10 +6,10 @@ import com.fintechapp.fintech_api.dto.user.UserDataResponse;
 import com.fintechapp.fintech_api.dto.user.UserSummaryResponse;
 import com.fintechapp.fintech_api.incomeupdate.application.UpdateIncomeBaseline;
 import com.fintechapp.fintech_api.incomeupdate.domain.IncomeBaselineChange;
+import com.fintechapp.fintech_api.incomeupdate.infrastructure.TransactionalIncomeUpdate;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,14 +18,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class MonthlyIncomeUpdateController {
-  private final UpdateIncomeBaseline operation;
+  private final TransactionalIncomeUpdate operation;
 
-  public MonthlyIncomeUpdateController(UpdateIncomeBaseline operation) {
+  public MonthlyIncomeUpdateController(TransactionalIncomeUpdate operation) {
     this.operation = operation;
   }
 
   @PatchMapping("/api/users/me/monthly-income")
-  @Transactional
   public UserDataResponse update(
       @AuthenticationPrincipal AuthenticatedUser actor,
       @Valid @RequestBody UpdateMonthlyIncomeRequest request) {

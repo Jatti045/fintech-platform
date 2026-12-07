@@ -277,3 +277,19 @@ and release-image checks. Backend verification ran 986 tests with five
 skipped and one failure. The recurring Redis fixture still expected
 polymorphic class markers that the typed format removes. The fixture now
 checks plain JSON, a real cache hit and the existing TTL and eviction rules.
+
+### L1 account write boundaries and F1/F3 census
+
+Account setup and monthly-income writes now use transactional runtime
+entry points like standalone currency updates. HTTP mappings and
+application lock ownership stay the same. A PostgreSQL account-purge
+fixture exercises rollback after ledger, budget, account and Banking
+deletion and durable revocation admission. Local Java 17 verification
+passed 506 tests, including all architecture gates.
+
+The [financial association census](../audits/fintech-api/financial-association-census.sql)
+reports aggregate owner/month association and base-currency anomalies
+inside a time-limited read-only transaction. The release rehearsal checks
+it against a disposable fresh schema. Historical rows were not queried
+or modified. A populated, approved dataset is still needed for a census
+of historical anomalies and any proposed cleanup.
