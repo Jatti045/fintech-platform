@@ -130,3 +130,10 @@ production credentials or provider calls. The PR job has no deploy step.
   sandbox refused PostgreSQL shared memory during disposable cluster
   initialization, so real database, Redis and pagination verification rely
   on the hosted backend lane. No wire fields or migrations changed.
+- **B1:** The sequence adapter now requires a transaction template and has
+  no transactionless execution path. The runtime composition keeps its
+  existing transaction manager and lock order. Unit doubles now enter
+  through the transaction callback. The existing boundary and fencing
+  suites cover the affected write seam. Repair/job admission atomicity,
+  post-repair stale-result fencing and disconnect/admission handling remain
+  in B1. No B2 checkpoint semantics or ledger mutation order changed.

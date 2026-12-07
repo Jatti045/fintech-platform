@@ -26,8 +26,6 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.transaction.support.SimpleTransactionStatus;
-import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -59,7 +57,7 @@ public final class JdbcSyncSequenceStore implements SyncSequenceStore {
     this.ingestService = ingestService;
     this.cacheInvalidator = cacheInvalidator;
     this.transferReconciliation = transferReconciliation;
-    this.transactionTemplate = transactionTemplate;
+    this.transactionTemplate = Objects.requireNonNull(transactionTemplate, "transactionTemplate");
   }
 
   @Override
@@ -111,7 +109,7 @@ public final class JdbcSyncSequenceStore implements SyncSequenceStore {
     CurrencyConversionService.withPreparedRates(
         ingestService.currencyConversion(),
         () ->
-            inTransaction(status -> {
+            transactionTemplate.execute(status -> {
               transferReconciliation.lockUser(userId);
               PlaidItem managedItem =
                   plaidItemRepository
@@ -182,12 +180,6 @@ public final class JdbcSyncSequenceStore implements SyncSequenceStore {
             logger.info("Committed Plaid sync sequence: pages={}", pageCount);
           }
         });
-  }
-
-  private <T> T inTransaction(TransactionCallback<T> action) {
-    return transactionTemplate == null
-        ? action.doInTransaction(new SimpleTransactionStatus())
-        : transactionTemplate.execute(action);
   }
 
   private static String unwrap(SyncCheckpoint checkpoint) {
