@@ -590,9 +590,18 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     String key = RECURRING_KEY_PREFIX + user.getId();
     String cached = redisTemplate.opsForValue().get(key);
     Assertions.assertNotNull(cached);
-    Assertions.assertTrue(cached.contains("RecurringPaymentsResponse$Data"));
-    Assertions.assertTrue(cached.contains("RecurringPaymentsResponse$Item"));
-    Assertions.assertTrue(cached.contains("java.util.ArrayList"));
+    var cachedPayments = new tools.jackson.databind.ObjectMapper().readTree(cached)
+        .path("recurringPayments");
+    Assertions.assertTrue(cachedPayments.isArray());
+    Assertions.assertEquals(1, cachedPayments.size());
+    Assertions.assertFalse(cached.contains("@class"));
+
+    mockMvc
+        .perform(get("/api/recurring-payments").header(authHeaderName(), authHeader(user)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.recurringPayments", hasSize(1)));
+    verify(spyTransactionRepository, times(1))
+        .findByUser_IdAndTypeAndDateGreaterThanEqualOrderByDateAsc(anyString(), any(), any());
     long ttl = redisTemplate.getExpire(key, TimeUnit.SECONDS);
     Assertions.assertTrue(ttl > 840 && ttl <= 900, "Unexpected recurring TTL: " + ttl);
 

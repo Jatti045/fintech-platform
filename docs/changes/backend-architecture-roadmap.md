@@ -271,3 +271,9 @@ eviction. Direct callers of the facade get the same transaction boundary.
 An integration fixture injects an after-write failure and proves rollback.
 Local Java 17 verification passed 506 tests. Remaining L1 slices and the
 hosted PostgreSQL regression remain open.
+
+The first integrated hosted run (47881461995) passed the change record
+and release-image checks. Backend verification ran 986 tests with five
+skipped and one failure. The recurring Redis fixture still expected
+polymorphic class markers that the typed format removes. The fixture now
+checks plain JSON, a real cache hit and the existing TTL and eviction rules.
