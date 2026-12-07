@@ -13,6 +13,9 @@ public interface SyncJobs {
 
   JobStatus requestSync(String reference, boolean manual);
 
+  /** Queues replacement work within the transaction holding the repaired item lock. */
+  JobStatus restartAfterRepair(String reference);
+
   Optional<JobStatus> statusForItem(String reference);
 
   void markActionRequired(String reference);

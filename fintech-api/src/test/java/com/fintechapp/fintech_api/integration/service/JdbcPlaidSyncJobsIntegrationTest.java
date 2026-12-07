@@ -3,6 +3,7 @@ package com.fintechapp.fintech_api.integration.service;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidSyncJobs;
+import com.fintechapp.fintech_api.banking.application.ports.ConnectionStore;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.PlaidItem;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
@@ -22,9 +23,29 @@ import org.springframework.transaction.annotation.Transactional;
 
 class JdbcPlaidSyncJobsIntegrationTest extends BaseIntegrationTest {
   @Autowired private JdbcPlaidSyncJobs jobs;
+  @Autowired private ConnectionStore connections;
   @Autowired private PlaidItemRepository items;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+  @Test
+  void repairQueuesNewWorkAndRevokesTheOldClaim() {
+    String itemId = createItem();
+    jobs.requestSync(itemId, false);
+    var staleClaim = jobs.claimNext().orElseThrow();
+    var item = items.findByItemId(itemId).orElseThrow();
+
+    var repaired = connections.reactivate(item.getUser().getId(), item.getId());
+
+    assertEquals("QUEUED", repaired.sync().status());
+    assertFalse(jobs.requireAction(staleClaim, "ITEM_LOGIN_REQUIRED"));
+    assertFalse(jobs.complete(staleClaim));
+
+    var freshClaim = jobs.claimNext().orElseThrow();
+    assertNotEquals(staleClaim.owner(), freshClaim.owner());
+    assertTrue(jobs.requireAction(freshClaim, "ITEM_LOGIN_REQUIRED"));
+    assertEquals("ACTION_REQUIRED", jobs.statusForItem(itemId).orElseThrow().status());
+  }
 
   @Test
   void duplicateRequestsCoalesceAndArrivalDuringSyncSchedulesOneFollowUp() {

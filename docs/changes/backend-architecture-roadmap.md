@@ -155,3 +155,17 @@ flushes and reloads the income and budget to verify detachment and zero
 spending. Local Java 17 non-database suite passed 498 tests. The new
 PostgreSQL case requires hosted verification. No historical rows change.
 Amount bounds, the reference corpus, and the association census remain open.
+
+### B1 repair and admission increment
+
+Manual and webhook repair commit the item health change and new queue
+ownership together. Repair invalidates the previous job claim while
+holding the item lock; the ordinary claim predicates reject stale job
+success and action-required results. Expiry also commits job and item
+state together. Request admission locks the item before writing the job
+and reports a concurrently removed item as not found. The changes use
+existing queue and lease fields and introduce no schema migration. The
+regression exercises old and new claims across repair. Runner item-lease
+diagnostics and full barrier verification remain open, so B2 write
+integration remains gated. Locally, 498 Java 17 tests passed. The previous
+F1 revision passed hosted engineering verification (run 47851084928).

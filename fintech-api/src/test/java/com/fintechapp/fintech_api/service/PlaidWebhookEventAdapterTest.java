@@ -259,7 +259,7 @@ class PlaidWebhookEventAdapterTest {
         .clearRequiresReauth(
             eq("item-1"), eq(PlaidItemStatus.ACTIVE), eq(PlaidItemStatus.REQUIRES_REAUTH), any());
     verify(plaidItemRepository, never()).save(any());
-    verify(syncJobs).requestSync("item-1", false);
+    verify(syncJobs).restartAfterRepair("item-1");
   }
 
   // ── Dead-lettering ────────────────────────────────────────────────────────

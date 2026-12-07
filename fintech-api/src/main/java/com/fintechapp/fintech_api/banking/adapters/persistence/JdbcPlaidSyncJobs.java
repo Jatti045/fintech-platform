@@ -59,7 +59,7 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
   /** Persists the request before callers acknowledge a webhook or return accepted status. */
   @Transactional
   public JobStatus requestSync(String itemId, boolean manual) {
-    var item = items.findByItemId(itemId).orElse(null);
+    var item = items.findByItemIdForUpdate(itemId).orElse(null);
     if (item == null) return new JobStatus("REMOVED", null, null);
     if (item.getStatus() == PlaidItemStatus.REQUIRES_REAUTH) {
       return new JobStatus("ACTION_REQUIRED", null, null);
@@ -105,6 +105,24 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
         manual,
         manual);
     return statusForItem(itemId).orElse(new JobStatus("QUEUED", 0, Instant.now()));
+  }
+
+  /** Replaces pre-repair ownership while the caller holds the item write lock. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public JobStatus restartAfterRepair(String itemId) {
+    jdbc.update(
+        """
+        INSERT INTO plaid_sync_jobs(item_id, status)
+        VALUES (?, 'QUEUED')
+        ON CONFLICT (item_id) DO UPDATE SET
+            status='QUEUED', requested_version=GREATEST(
+                plaid_sync_jobs.requested_version, plaid_sync_jobs.claimed_version + 1),
+            attempt_count=0, next_attempt_at=NOW(), last_requested_at=NOW(), updated_at=NOW(),
+            lease_owner=NULL, lease_expires_at=NULL, recover_after=NULL,
+            completed_at=NULL, last_error_code=NULL, last_error_at=NULL
+        """,
+        itemId);
+    return statusForItem(itemId).orElseThrow();
   }
 
   @Transactional
