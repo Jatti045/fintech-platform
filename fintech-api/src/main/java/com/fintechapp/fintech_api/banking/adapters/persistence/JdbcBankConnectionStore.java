@@ -146,11 +146,16 @@ public class JdbcBankConnectionStore
   @Override
   @Transactional
   public Connection reactivate(String owner, String localId) {
-    if (items.completeReauth(localId, owner, PlaidItemStatus.ACTIVE, Instant.now()) == 0) {
-      throw new BankingFailure(NOT_FOUND, "Plaid item not found");
+    var item = items.findOwnedForUpdate(localId, owner)
+        .orElseThrow(() -> new BankingFailure(NOT_FOUND, "Plaid item not found"));
+    String itemId = item.getItemId();
+    if (item.getStatus() != PlaidItemStatus.REQUIRES_REAUTH) {
+      // Proactive Link updates and repeated callbacks can request a refresh without revoking a worker.
+      return view(item, status(sync.requestSync(itemId, false)));
     }
-    var item = owned(owner, localId);
-    return view(item, status(sync.restartAfterRepair(item.getItemId())));
+    items.clearRequiresReauth(
+        itemId, PlaidItemStatus.ACTIVE, PlaidItemStatus.REQUIRES_REAUTH, Instant.now());
+    return view(owned(owner, localId), status(sync.restartAfterRepair(itemId)));
   }
 
   @Override

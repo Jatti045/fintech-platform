@@ -63,16 +63,9 @@ public interface PlaidItemRepository extends JpaRepository<PlaidItem, String> {
                         @Param("activeStatus") PlaidItemStatus activeStatus,
                         @Param("requiredStatus") PlaidItemStatus requiredStatus, @Param("updatedAt") Instant updatedAt);
 
-        @Transactional
-        @Modifying(clearAutomatically = true)
-        @Query("""
-                            update PlaidItem i
-                            set i.status = :activeStatus, i.reauthRequestedAt = null, i.updatedAt = :updatedAt,
-                                i.syncLockToken = null, i.syncLockExpiresAt = null
-                            where i.id = :id and i.user.id = :userId
-                        """)
-        int completeReauth(@Param("id") String id, @Param("userId") String userId,
-                        @Param("activeStatus") PlaidItemStatus activeStatus, @Param("updatedAt") Instant updatedAt);
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("select i from PlaidItem i where i.id = :id and i.user.id = :userId")
+        Optional<PlaidItem> findOwnedForUpdate(@Param("id") String id, @Param("userId") String userId);
 
         @Transactional
         @Modifying(clearAutomatically = true)

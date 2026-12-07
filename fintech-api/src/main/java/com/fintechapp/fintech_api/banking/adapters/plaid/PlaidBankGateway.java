@@ -157,7 +157,11 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
       body.put("cursor", checkpoint.value());
     }
     JsonNode response = post("/transactions/sync", body);
-    String nextCursor = response.path("next_cursor").asString(null);
+    JsonNode cursor = response.path("next_cursor");
+    if (!cursor.isMissingNode() && !cursor.isNull() && !cursor.isString()) {
+      throw invalidSyncPage();
+    }
+    String nextCursor = cursor.asString(null);
     JsonNode continuation = response.path("has_more");
     if (!continuation.isBoolean()) throw invalidSyncPage();
     boolean hasMore = continuation.asBoolean();
@@ -182,7 +186,7 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
             .map(PlaidBankGateway::transactionReference)
             .toList(),
         Map.copyOf(accounts),
-        StringUtils.hasText(nextCursor) ? new SyncCheckpoint(nextCursor) : checkpoint,
+        StringUtils.hasText(nextCursor) ? new SyncCheckpoint(nextCursor) : null,
         hasMore);
   }
 

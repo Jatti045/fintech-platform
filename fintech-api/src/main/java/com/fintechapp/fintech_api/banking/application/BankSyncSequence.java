@@ -49,17 +49,19 @@ public final class BankSyncSequence {
       attempt.initialized = true;
     }
     var page = feed.fetch(connection.reference(), connection.credential(), attempt.progress);
-    if (page.hasMore()
-        && (page.next() == null
-            || page.next().value() == null
-            || page.next().value().isBlank()
-            || Objects.equals(attempt.start, page.next())
-            || !attempt.continuations.add(page.next()))) {
+    SyncCheckpoint next = page.next();
+    boolean missing = next == null || next.value() == null || next.value().isBlank();
+    boolean empty = page.added().isEmpty() && page.modified().isEmpty() && page.removed().isEmpty();
+    boolean mayRetain = !page.hasMore() && empty
+        && (Objects.equals(next, attempt.progress) || (missing && attempt.pages.isEmpty()));
+    if (!mayRetain && (missing || Objects.equals(attempt.start, next)
+        || attempt.continuations.contains(next))) {
       throw new ProviderFailure(
           ProviderFailure.Kind.RETRYABLE, "INVALID_PAGE_PROGRESS", "Bank sync cursor did not advance.");
     }
     attempt.pages.add(page);
-    attempt.progress = page.next();
+    if (!mayRetain) attempt.progress = next;
+    if (page.hasMore()) attempt.continuations.add(next);
     if (!page.hasMore()) {
       Map<BankReference, AccountKind> accounts = new HashMap<>();
       attempt.pages.forEach(staged -> accounts.putAll(staged.accounts()));

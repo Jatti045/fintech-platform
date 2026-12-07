@@ -6,6 +6,7 @@ import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcPlaidSyncJobs
 import com.fintechapp.fintech_api.banking.application.ports.ConnectionStore;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.PlaidItem;
+import com.fintechapp.fintech_api.model.PlaidItemStatus;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -34,6 +35,7 @@ class JdbcPlaidSyncJobsIntegrationTest extends BaseIntegrationTest {
     jobs.requestSync(itemId, false);
     var staleClaim = jobs.claimNext().orElseThrow();
     var item = items.findByItemId(itemId).orElseThrow();
+    items.markRequiresReauth(itemId, PlaidItemStatus.REQUIRES_REAUTH, Instant.now());
 
     var repaired = connections.reactivate(item.getUser().getId(), item.getId());
 
@@ -43,6 +45,14 @@ class JdbcPlaidSyncJobsIntegrationTest extends BaseIntegrationTest {
 
     var freshClaim = jobs.claimNext().orElseThrow();
     assertNotEquals(staleClaim.owner(), freshClaim.owner());
+    jdbc.update(
+        "UPDATE plaid_items SET sync_lock_token=?, sync_lock_expires_at=NOW() + INTERVAL '1 minute' WHERE item_id=?",
+        "replacement-lease", itemId);
+    var duplicate = connections.reactivate(item.getUser().getId(), item.getId());
+    assertEquals("PROCESSING", duplicate.sync().status());
+    assertEquals("replacement-lease", jdbc.queryForObject(
+        "SELECT sync_lock_token FROM plaid_items WHERE item_id=?", String.class, itemId));
+    assertTrue(jobs.renew(freshClaim));
     assertTrue(jobs.requireAction(freshClaim, "ITEM_LOGIN_REQUIRED"));
     assertEquals("ACTION_REQUIRED", jobs.statusForItem(itemId).orElseThrow().status());
   }
@@ -157,19 +167,26 @@ class JdbcPlaidSyncJobsIntegrationTest extends BaseIntegrationTest {
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void staleActiveItemIsReconciledAndDisconnectedItemDropsItsJob() {
     String itemId = createItem();
-    jdbc.update(
-        "UPDATE plaid_items SET last_synced_at=? WHERE item_id=?",
-        java.sql.Timestamp.from(Instant.now().minusSeconds(48 * 3600L)),
-        itemId);
-    jobs.reconcileStaleItems();
-    assertEquals("QUEUED", jobs.statusForItem(itemId).orElseThrow().status());
-    jdbc.update("DELETE FROM plaid_items WHERE item_id=?", itemId);
-    assertEquals(
-        0,
-        jdbc.queryForObject(
-            "SELECT COUNT(*) FROM plaid_sync_jobs WHERE item_id=?", Integer.class, itemId));
+    var owner = items.findByItemId(itemId).orElseThrow().getUser().getId();
+    try {
+      jdbc.update(
+          "UPDATE plaid_items SET last_synced_at=? WHERE item_id=?",
+          java.sql.Timestamp.from(Instant.now().minusSeconds(48 * 3600L)),
+          itemId);
+      jobs.reconcileStaleItems();
+      assertEquals("QUEUED", jobs.statusForItem(itemId).orElseThrow().status());
+      jdbc.update("DELETE FROM plaid_items WHERE item_id=?", itemId);
+      assertEquals(
+          0,
+          jdbc.queryForObject(
+              "SELECT COUNT(*) FROM plaid_sync_jobs WHERE item_id=?", Integer.class, itemId));
+    } finally {
+      jdbc.update("DELETE FROM plaid_items WHERE item_id=?", itemId);
+      userRepository.deleteById(owner);
+    }
   }
 
   @Test
@@ -437,8 +454,8 @@ class JdbcPlaidSyncJobsIntegrationTest extends BaseIntegrationTest {
       assertEquals(2, version(itemId));
       assertTrue(jobs.claimNext().isEmpty());
       makeReady(itemId);
-      var firstInstance = new JdbcPlaidSyncJobs(jdbc, items, 120, 8, 24);
-      var secondInstance = new JdbcPlaidSyncJobs(jdbc, items, 120, 8, 24);
+      var firstInstance = new JdbcPlaidSyncJobs(jdbc, items, transactionManager, 120, 8, 24);
+      var secondInstance = new JdbcPlaidSyncJobs(jdbc, items, transactionManager, 120, 8, 24);
       var transaction =
           new org.springframework.transaction.support.TransactionTemplate(transactionManager);
       var claimStart = new CountDownLatch(1);

@@ -15,8 +15,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** PostgreSQL-backed, coalesced work queue for Plaid transaction synchronization. */
 @Service
@@ -24,6 +26,7 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
   private static final Logger logger = LoggerFactory.getLogger(JdbcPlaidSyncJobs.class);
   private final JdbcTemplate jdbc;
   private final PlaidItemRepository items;
+  private final TransactionTemplate transactions;
 
   private final int leaseSeconds;
   private final int maxAttempts;
@@ -32,11 +35,13 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
   public JdbcPlaidSyncJobs(
       JdbcTemplate jdbc,
       PlaidItemRepository items,
+      PlatformTransactionManager manager,
       @Value("${app.plaid.sync.job-lease-seconds:120}") int leaseSeconds,
       @Value("${app.plaid.sync.max-attempts:8}") int maxAttempts,
       @Value("${app.plaid.sync.reconcile-stale-hours:24}") int staleHours) {
     this.jdbc = jdbc;
     this.items = items;
+    this.transactions = new TransactionTemplate(manager);
     this.leaseSeconds = leaseSeconds;
     this.maxAttempts = maxAttempts;
     this.staleHours = staleHours;
@@ -350,7 +355,9 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
             """,
             String.class,
             Math.max(1, staleHours));
-    for (String itemId : stale) requestSync(itemId, false);
+    for (String itemId : stale) {
+      transactions.executeWithoutResult(status -> requestSync(itemId, false));
+    }
     if (!stale.isEmpty())
       logger.info("Plaid freshness reconciliation queued {} stale items", stale.size());
   }

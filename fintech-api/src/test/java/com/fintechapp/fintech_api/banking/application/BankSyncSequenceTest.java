@@ -113,6 +113,28 @@ class BankSyncSequenceTest {
   }
 
   @Test
+  void aTerminalPageWithMissingOrRepeatedCheckpointNeverCommitsStagedRows() {
+    for (SyncCheckpoint invalid : java.util.Arrays.asList(null, START, MIDDLE)) {
+      var ledger = new MemoryLedger();
+      var feed = new FakeBank(
+          new Page(List.of(transaction(PENDING, null, true)), List.of(), List.of(),
+              Map.of(), MIDDLE, true),
+          new Page(List.of(), List.of(), List.of(PENDING), Map.of(), invalid, false));
+      var sync = new BankSyncSequence(feed, ledger);
+      var attempt = new BankSyncSequence.Attempt();
+
+      sync.stage(CONNECTION, "lease", attempt);
+      var failure = assertThrows(ProviderFailure.class,
+          () -> sync.stage(CONNECTION, "lease", attempt));
+
+      assertEquals("INVALID_PAGE_PROGRESS", failure.diagnosticCode());
+      assertEquals(START, ledger.checkpoint);
+      assertTrue(ledger.transactions.isEmpty());
+      assertEquals(0, ledger.commits);
+    }
+  }
+
+  @Test
   void anEmptyFinalPageMayRetainTheCurrentCheckpoint() {
     var ledger = new MemoryLedger();
     var feed = new FakeBank(new Page(List.of(), List.of(), List.of(), Map.of(), START, false));

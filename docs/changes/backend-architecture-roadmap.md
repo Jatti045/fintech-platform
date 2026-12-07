@@ -315,3 +315,41 @@ also use synchronous acknowledgment and can incur the Redis command
 timeout; the outage fixtures cover the fallback. A reader already holding
 an older PostgreSQL snapshot can still repopulate the cache. That separate
 freshness guarantee remains open.
+
+### Independent review remediation
+
+The maintainer authorized remediation and merge after readiness is verified.
+The Level 4 review started from head `86a765b4ef3891621b6b02a256f2be78aed49482`
+and base `afaa656fd40c3fd0f81018fe9d5b56e1d4b862da`. Hosted run
+47885112267 passed all four jobs at merge candidate `ab21ca9e`.
+
+- **PR35-01 (High):** Scheduled admission bypasses its Spring transaction
+  proxy and calls a pessimistic lock without a transaction. Verify durable
+  admission through the scheduler with no caller transaction.
+- **PR35-02 (Medium):** Repeated manual completion can revoke live
+  post-repair ownership. Verify the old claim is fenced during a real
+  reactivation and an active-item callback preserves replacement ownership.
+- **PR35-03 (Medium):** Terminal pages bypass progress validation. Verify
+  malformed terminal responses never commit staged changes and valid empty
+  responses preserve the current checkpoint.
+
+Legacy Google-only account binding and recovery remain deferred. Fresh
+independent review of the remediation and CI for the updated candidate are
+required before merge.
+
+Scheduled reconciliation now opens one transaction per item admission,
+preserving item-before-job lock acquisition and avoiding locks across the
+whole batch. Manual completion locks the owned item and replaces ownership
+only on a transition from reauthentication required. Active-item completion
+keeps proactive refresh and coalesces subsequent work through ordinary
+admission while the current worker retains ownership. The existing callback
+has no repair-session ID, so this preserves replay safety for live claims
+without promising strict request deduplication after a sync completes.
+Terminal validation preserves empty initialization and a final empty page
+that explicitly returns the current checkpoint. It rejects missing progress
+after staging and disallows revisiting an earlier checkpoint at commit.
+
+Verification includes the PostgreSQL scheduler entry point without an
+ambient transaction, replacement lease preservation, and sequence-level
+atomicity tests. The mixed-worker rollout and broader roadmap packages
+retain the outstanding gates documented above.
