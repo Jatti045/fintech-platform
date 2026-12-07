@@ -270,7 +270,6 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
 
   private static ProviderFailure plaidError(int status, JsonNode body) {
     String code = body.path("error_code").asString("unknown");
-    String message = body.path("error_message").asString("Plaid reported an error.");
     Kind kind =
         switch (code) {
           case "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" -> Kind.RESTART_SEQUENCE;
@@ -284,7 +283,7 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
     String reason =
         kind == Kind.RESTART_SEQUENCE
             ? "Plaid mutated transactions during pagination"
-            : "Plaid error " + code + ": " + message;
+            : "Plaid request failed.";
     return new ProviderFailure(kind, code, reason);
   }
 
@@ -296,7 +295,7 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
         return new ProviderFailure(
             status == 429 || status >= 500 ? Kind.RETRYABLE : Kind.PERMANENT,
             "HTTP_" + status,
-            "Plaid request failed: " + body);
+            "Plaid request failed.");
       }
     }
     return new ProviderFailure(

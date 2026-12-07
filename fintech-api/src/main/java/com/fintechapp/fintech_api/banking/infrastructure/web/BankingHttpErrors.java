@@ -25,7 +25,7 @@ public final class BankingHttpErrors {
           };
       throw new ResponseStatusException(status, failure.getMessage());
     } catch (ProviderFailure failure) {
-      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, failure.getMessage());
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Bank provider request failed.");
     }
   }
 }
