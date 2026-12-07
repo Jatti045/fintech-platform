@@ -109,7 +109,7 @@ class PlaidSyncRunnerTest {
     // instance's tryAcquire would throw TransactionRequiredException first.
     verify(syncLockService).acquireWithTimeout(eq("item-1"), any(), any(), any());
     verify(plaidService, times(1)).fetchAndApplySyncPage(eq("item-1"), anyString(), any());
-    verify(plaidItemRepository).updateSyncError(eq("item-1"), eq(false), any());
+    verify(plaidItemRepository).updateLeasedSyncError(eq("item-1"), anyString(), eq(false), any());
     verify(plaidItemRepository, never()).save(any());
   }
 
@@ -173,7 +173,7 @@ class PlaidSyncRunnerTest {
             inv -> new SyncPageResult("cursor-" + pages.incrementAndGet(), pages.get() < 51));
     service.syncItemAsync("item-1");
     verify(plaidService, times(51)).fetchAndApplySyncPage(eq("item-1"), anyString(), any());
-    verify(plaidItemRepository).updateSyncError(eq("item-1"), eq(false), any());
+    verify(plaidItemRepository).updateLeasedSyncError(eq("item-1"), anyString(), eq(false), any());
   }
 
   @Test
@@ -183,7 +183,7 @@ class PlaidSyncRunnerTest {
         .thenThrow(new PlaidPaginationMutationException());
     service.syncItemAsync("item-1");
     verify(plaidService, times(4)).fetchAndApplySyncPage(eq("item-1"), anyString(), any());
-    verify(plaidItemRepository).updateSyncError(eq("item-1"), eq(true), any());
+    verify(plaidItemRepository).updateLeasedSyncError(eq("item-1"), anyString(), eq(true), any());
     verify(syncLockService).release(eq("item-1"), any());
   }
 
@@ -373,7 +373,7 @@ class PlaidSyncRunnerTest {
     service.syncItemAsync("item-1");
 
     verify(syncLockService).release(eq("item-1"), any());
-    verify(plaidItemRepository).updateSyncError(eq("item-1"), eq(true), any());
+    verify(plaidItemRepository).updateLeasedSyncError(eq("item-1"), anyString(), eq(true), any());
     verify(plaidItemRepository, never()).save(any());
   }
 
@@ -389,7 +389,8 @@ class PlaidSyncRunnerTest {
     ExecutorService failedWorker = Executors.newSingleThreadExecutor();
     try {
       failedWorker.submit(() -> service.syncItemAsync(itemId)).get(5, TimeUnit.SECONDS);
-      verify(plaidItemRepository).updateSyncError(eq(itemId), eq(true), any());
+      verify(plaidItemRepository, never())
+          .updateLeasedSyncError(eq(itemId), anyString(), eq(true), any());
       service.syncItemAsync(itemId); // another thread must now be able to acquire
       verify(plaidService).fetchAndApplySyncPage(eq(itemId), anyString(), any());
     } finally {
@@ -423,7 +424,7 @@ class PlaidSyncRunnerTest {
     service.syncItemAsync("item-1");
     verify(plaidService, times(1)).fetchAndApplySyncPage(eq("item-1"), anyString(), any());
     verify(syncLockService).release(eq("item-1"), any());
-    verify(plaidItemRepository, never()).updateSyncError(any(), any(boolean.class), any());
+    verify(plaidItemRepository, never()).updateLeasedSyncError(any(), any(), any(boolean.class), any());
   }
 
   @Test
@@ -432,7 +433,7 @@ class PlaidSyncRunnerTest {
     when(plaidService.fetchAndApplySyncPage(eq("item-1"), anyString(), any()))
         .thenThrow(new StalePlaidSyncPageException("item-1"));
     service.syncItemAsync("item-1");
-    verify(plaidItemRepository, never()).updateSyncError(any(), any(boolean.class), any());
+    verify(plaidItemRepository, never()).updateLeasedSyncError(any(), any(), any(boolean.class), any());
     verify(syncLockService).release(eq("item-1"), any());
   }
 

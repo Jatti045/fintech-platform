@@ -6,10 +6,10 @@ import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.user.CompleteSetupRequest;
 import com.fintechapp.fintech_api.dto.user.UserDataResponse;
 import com.fintechapp.fintech_api.dto.user.UserSummaryResponse;
+import com.fintechapp.fintech_api.accountsetup.infrastructure.TransactionalAccountSetup;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,14 +18,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class AccountSetupController {
-  private final CompleteAccountSetup operation;
+  private final TransactionalAccountSetup operation;
 
-  public AccountSetupController(CompleteAccountSetup operation) {
+  public AccountSetupController(TransactionalAccountSetup operation) {
     this.operation = operation;
   }
 
   @PatchMapping("/api/users/me/setup")
-  @Transactional
   public UserDataResponse completeSetup(
       @AuthenticationPrincipal AuthenticatedUser actor,
       @Valid @RequestBody CompleteSetupRequest request) {

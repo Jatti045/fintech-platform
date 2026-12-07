@@ -15,8 +15,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** PostgreSQL-backed, coalesced work queue for Plaid transaction synchronization. */
 @Service
@@ -24,6 +26,7 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
   private static final Logger logger = LoggerFactory.getLogger(JdbcPlaidSyncJobs.class);
   private final JdbcTemplate jdbc;
   private final PlaidItemRepository items;
+  private final TransactionTemplate transactions;
 
   private final int leaseSeconds;
   private final int maxAttempts;
@@ -32,11 +35,13 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
   public JdbcPlaidSyncJobs(
       JdbcTemplate jdbc,
       PlaidItemRepository items,
+      PlatformTransactionManager manager,
       @Value("${app.plaid.sync.job-lease-seconds:120}") int leaseSeconds,
       @Value("${app.plaid.sync.max-attempts:8}") int maxAttempts,
       @Value("${app.plaid.sync.reconcile-stale-hours:24}") int staleHours) {
     this.jdbc = jdbc;
     this.items = items;
+    this.transactions = new TransactionTemplate(manager);
     this.leaseSeconds = leaseSeconds;
     this.maxAttempts = maxAttempts;
     this.staleHours = staleHours;
@@ -59,7 +64,7 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
   /** Persists the request before callers acknowledge a webhook or return accepted status. */
   @Transactional
   public JobStatus requestSync(String itemId, boolean manual) {
-    var item = items.findByItemId(itemId).orElse(null);
+    var item = items.findByItemIdForUpdate(itemId).orElse(null);
     if (item == null) return new JobStatus("REMOVED", null, null);
     if (item.getStatus() == PlaidItemStatus.REQUIRES_REAUTH) {
       return new JobStatus("ACTION_REQUIRED", null, null);
@@ -105,6 +110,24 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
         manual,
         manual);
     return statusForItem(itemId).orElse(new JobStatus("QUEUED", 0, Instant.now()));
+  }
+
+  /** Replaces pre-repair ownership while the caller holds the item write lock. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public JobStatus restartAfterRepair(String itemId) {
+    jdbc.update(
+        """
+        INSERT INTO plaid_sync_jobs(item_id, status)
+        VALUES (?, 'QUEUED')
+        ON CONFLICT (item_id) DO UPDATE SET
+            status='QUEUED', requested_version=GREATEST(
+                plaid_sync_jobs.requested_version, plaid_sync_jobs.claimed_version + 1),
+            attempt_count=0, next_attempt_at=NOW(), last_requested_at=NOW(), updated_at=NOW(),
+            lease_owner=NULL, lease_expires_at=NULL, recover_after=NULL,
+            completed_at=NULL, last_error_code=NULL, last_error_at=NULL
+        """,
+        itemId);
+    return statusForItem(itemId).orElseThrow();
   }
 
   @Transactional
@@ -332,7 +355,9 @@ public class JdbcPlaidSyncJobs implements SyncJobs {
             """,
             String.class,
             Math.max(1, staleHours));
-    for (String itemId : stale) requestSync(itemId, false);
+    for (String itemId : stale) {
+      transactions.executeWithoutResult(status -> requestSync(itemId, false));
+    }
     if (!stale.isEmpty())
       logger.info("Plaid freshness reconciliation queued {} stale items", stale.size());
   }

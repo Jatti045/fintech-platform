@@ -192,6 +192,33 @@ class TransactionControllerIntegrationTest extends BaseIntegrationTest {
         0, budgetRepository.findByUser_IdOrderByDateDesc(user.getId()).size());
   }
 
+  @Test
+  void createTransaction_incomeWithLegacyBudgetFieldDoesNotAttachToBudget() throws Exception {
+    User user = createUser("tx-income-budget@example.com", "Password123!", "income-budget");
+    Budget budget = createBudget(user, "Food", 500, Instant.parse("2026-03-01T00:00:00Z"));
+
+    mockMvc.perform(
+            post("/api/transactions")
+                .header(authHeaderName(), authHeader(user))
+                .contentType(json())
+                .content(asJson(Map.of(
+                    "name", "Salary", "month", 2, "year", 2026,
+                    "date", "2026-03-01T08:00:00Z", "category", "Income",
+                    "type", "INCOME", "amount", 3000.0, "baseCurrency", "USD",
+                    "budgetId", budget.getId()))))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.transaction.type").value("INCOME"));
+
+    entityManager.flush();
+    entityManager.clear();
+    Transaction saved = transactionRepository.findByUser_IdOrderByDateDesc(user.getId()).get(0);
+    org.junit.jupiter.api.Assertions.assertNull(saved.getBudget());
+    org.junit.jupiter.api.Assertions.assertNull(saved.getBudgetOverrideId());
+    org.junit.jupiter.api.Assertions.assertNull(saved.getBudgetOverrideCategory());
+    org.junit.jupiter.api.Assertions.assertEquals(
+        0.0, budgetRepository.findById(budget.getId()).orElseThrow().getSpent());
+  }
+
   // Asserts create transaction rejects missing required fields with 400.
   @Test
   void createTransaction_missingRequiredField_returnsBadRequest() throws Exception {
@@ -293,6 +320,32 @@ class TransactionControllerIntegrationTest extends BaseIntegrationTest {
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.data.transaction", hasSize(1)))
         .andExpect(jsonPath("$.data.transaction[0].name").value("Lunch"));
+  }
+
+  @Test
+  void getTransactions_usesIdToOrderSameDateAcrossPages() throws Exception {
+    User user = createUser("tx-page@example.com", "Password123!", "tx-page");
+    User other = createUser("tx-other-page@example.com", "Password123!", "tx-other");
+    Instant date = Instant.parse("2026-03-05T10:00:00Z");
+    Transaction first =
+        createTransaction(user, null, "First", date, "Food", TransactionType.EXPENSE, 12);
+    Transaction second =
+        createTransaction(user, null, "Second", date, "Food", TransactionType.EXPENSE, 9);
+    createTransaction(other, null, "Other", date, "Food", TransactionType.EXPENSE, 3);
+    String higher = first.getId().compareTo(second.getId()) > 0 ? first.getId() : second.getId();
+    String lower = higher.equals(first.getId()) ? second.getId() : first.getId();
+
+    for (String page : new String[] {"1", "2"}) {
+      mockMvc
+          .perform(
+              get("/api/transactions")
+                  .header(authHeaderName(), authHeader(user))
+                  .param("page", page)
+                  .param("limit", "1"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.transaction", hasSize(1)))
+          .andExpect(jsonPath("$.data.transaction[0].id").value(page.equals("1") ? higher : lower));
+    }
   }
 
   // Asserts the transaction endpoint is focused on transaction data and no

@@ -2,6 +2,7 @@ package com.fintechapp.fintech_api.currencyupdate.infrastructure.web;
 
 import com.fintechapp.fintech_api.currencyupdate.application.ChangeAccountCurrency;
 import com.fintechapp.fintech_api.currencyupdate.domain.RequestedCurrency;
+import com.fintechapp.fintech_api.currencyupdate.infrastructure.TransactionalCurrencyUpdate;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.user.UpdateCurrencyRequest;
 import com.fintechapp.fintech_api.dto.user.UserDataResponse;
@@ -9,7 +10,6 @@ import com.fintechapp.fintech_api.dto.user.UserSummaryResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,14 +18,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class StandaloneCurrencyController {
-  private final ChangeAccountCurrency operation;
+  private final TransactionalCurrencyUpdate operation;
 
-  public StandaloneCurrencyController(ChangeAccountCurrency operation) {
+  public StandaloneCurrencyController(TransactionalCurrencyUpdate operation) {
     this.operation = operation;
   }
 
   @PatchMapping("/api/users/me/currency")
-  @Transactional
   public UserDataResponse updateCurrency(
       @AuthenticationPrincipal AuthenticatedUser actor,
       @Valid @RequestBody UpdateCurrencyRequest request) {

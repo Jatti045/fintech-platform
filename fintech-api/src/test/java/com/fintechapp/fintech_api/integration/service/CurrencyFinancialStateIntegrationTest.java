@@ -3,6 +3,7 @@ package com.fintechapp.fintech_api.integration.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
 
+import com.fintechapp.fintech_api.currencyupdate.infrastructure.TransactionalCurrencyUpdate;
 import com.fintechapp.fintech_api.currencyupdate.infrastructure.web.StandaloneCurrencyController;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.budget.ApplySuggestionsRequest;
@@ -43,11 +44,27 @@ class CurrencyFinancialStateIntegrationTest extends BaseIntegrationTest {
   // Cache transport is outside this regression; all financial DB operations and locks are real.
   @MockitoBean private FinancialCacheInvalidator cacheInvalidator;
   @Autowired private StandaloneCurrencyController currency;
+  @Autowired private TransactionalCurrencyUpdate currencyUpdate;
   @Autowired private TransactionService transactions;
   @Autowired private BudgetService budgets;
   @Autowired private MonthlyIncomeService income;
   @Autowired private PlatformTransactionManager transactionManager;
   @Autowired private JdbcTemplate jdbc;
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void directCurrencyOperationRollsBackOnFailureAfterTheWrite() {
+    User user = user();
+    try {
+      org.mockito.Mockito.doThrow(new IllegalStateException("synthetic post-write failure"))
+          .when(cacheInvalidator).evictFinancialDataAfterCommit(user.getId());
+
+      assertThrows(IllegalStateException.class, () -> currencyUpdate.execute(user.getId(), "CAD"));
+      assertEquals("USD", userRepository.findById(user.getId()).orElseThrow().getCurrency());
+    } finally {
+      userRepository.deleteById(user.getId());
+    }
+  }
 
   enum FinancialState {
     TRANSACTION,

@@ -115,9 +115,7 @@ public final class ManageBankConnections implements BankConnections {
 
   @Override
   public Connection completeRepair(String owner, String localId) {
-    var connection = store.reactivate(requireOwner(owner), localId);
-    var sync = store.requestSync(connection.reference(), false);
-    return withStatus(connection, sync);
+    return store.reactivate(requireOwner(owner), localId);
   }
 
   private static Connection withStatus(Connection connection, SyncStatus sync) {
@@ -140,6 +138,9 @@ public final class ManageBankConnections implements BankConnections {
             .find(requireOwner(owner), localId)
             .orElseThrow(() -> new BankingFailure(NOT_FOUND, "Plaid item not found"));
     var sync = store.requestSync(connection.reference(), true);
+    if ("REMOVED".equals(sync.status())) {
+      throw new BankingFailure(NOT_FOUND, "Plaid item not found");
+    }
     if ("ACTION_REQUIRED".equals(sync.status())) {
       throw new BankingFailure(CONFLICT, "Reconnect this bank before syncing.");
     }

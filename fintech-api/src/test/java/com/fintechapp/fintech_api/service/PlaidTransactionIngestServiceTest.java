@@ -20,6 +20,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fintechapp.fintech_api.banking.application.ports.ProviderFailure;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidCategoryFormatter;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidTaxonomy;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
@@ -514,6 +515,18 @@ class PlaidTransactionIngestServiceTest {
   }
 
   // ── Upsert conflict (row already exists → reconcile as update) ───────────
+
+  @Test
+  void unownedIdentityConflictFailsInsteadOfDroppingTheObservation() {
+    when(jdbcTemplate.update(anyString(), any(Object[].class))).thenReturn(0);
+
+    var failure = org.junit.jupiter.api.Assertions.assertThrows(
+        ProviderFailure.class,
+        () -> upsert(plaidTransfer("collision", 50, Instant.parse("2026-08-05T10:00:00Z"), "USD")));
+
+    assertEquals("TRANSACTION_IDENTITY_CONFLICT", failure.diagnosticCode());
+    verify(transactionRepository, never()).save(any());
+  }
 
   @Test
   void upsertTransaction_duplicatePlaidId_updatesExistingTransaction() {

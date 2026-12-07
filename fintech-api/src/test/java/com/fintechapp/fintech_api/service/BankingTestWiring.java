@@ -1,5 +1,9 @@
 package com.fintechapp.fintech_api.service;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+
 import com.fintechapp.fintech_api.banking.adapters.persistence.JdbcSyncSequenceStore;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidBankGateway;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidCategoryFormatter;
@@ -13,6 +17,7 @@ import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import com.fintechapp.fintech_api.repository.UserRepository;
 import java.util.Optional;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 
@@ -56,6 +61,15 @@ public final class BankingTestWiring {
                 ingest,
                 cache,
                 transfers,
-                manager.map(TransactionTemplate::new).orElse(null))));
+                new TransactionTemplate(manager.orElseGet(BankingTestWiring::testTransactionManager)))));
+  }
+
+  // Unit tests with repository doubles still go through the transaction callback.
+  private static PlatformTransactionManager testTransactionManager() {
+    PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+    lenient()
+        .when(manager.getTransaction(any()))
+        .thenAnswer(invocation -> new SimpleTransactionStatus());
+    return manager;
   }
 }

@@ -35,6 +35,16 @@ class IncomeBaselinePolicyTest {
   }
 
   @Test
+  void directConstructionRejectsNegativeAmountsAndInvalidPeriods() {
+    assertThrows(IncomeBaselineChange.NegativeAmount.class,
+        () -> new IncomeBaselineChange(YearMonth.of(2024, 1), -1));
+    assertThrows(IncomeBaselineChange.MissingPeriod.class,
+        () -> new IncomeBaselineChange(null, 0));
+    assertThrows(IncomeBaselineChange.InvalidPeriod.class,
+        () -> new IncomeBaselineChange(YearMonth.of(0, 1), 0));
+  }
+
+  @Test
   void preservesValidationPrecedenceAndZeroBasedPeriods() {
     assertThrows(
         IncomeBaselineChange.MissingAmount.class,

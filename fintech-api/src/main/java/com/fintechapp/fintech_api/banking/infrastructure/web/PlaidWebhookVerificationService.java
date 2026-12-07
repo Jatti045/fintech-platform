@@ -40,9 +40,9 @@ public class PlaidWebhookVerificationService {
   private static final long MAX_WEBHOOK_AGE_SECONDS = 5 * 60L;
   private static final long KEY_CACHE_TTL_SECONDS = 24 * 60 * 60L;
 
-  private record CachedKey(JWK jwk, Instant fetchedAt) {
+  private record CachedKey(ECKey jwk, Instant expiresAt) {
     boolean expired() {
-      return Instant.now().isAfter(fetchedAt.plusSeconds(KEY_CACHE_TTL_SECONDS));
+      return !Instant.now().isBefore(expiresAt);
     }
   }
 
@@ -69,7 +69,7 @@ public class PlaidWebhookVerificationService {
 
       // Plaid signs webhooks with ES256 only; reject anything else.
       if (!JWSAlgorithm.ES256.equals(header.getAlgorithm())) {
-        logger.warn("Plaid webhook rejected: unexpected JWT algorithm {}", header.getAlgorithm());
+        logger.warn("Plaid webhook rejected: unexpected JWT algorithm");
         return false;
       }
       String keyId = header.getKeyID();
@@ -78,21 +78,10 @@ public class PlaidWebhookVerificationService {
         return false;
       }
 
-      ECKey verificationKey = resolveVerificationKey(keyId.trim());
-      if (verificationKey == null) {
-        logger.warn("Plaid webhook rejected: no verification key available for kid={}", keyId);
-        return false;
-      }
-      if (!jwt.verify(new ECDSAVerifier(verificationKey))) {
-        logger.warn("Plaid webhook rejected: JWT signature verification failed");
-        return false;
-      }
-
+      // These unsigned claims can only reject a request before a network lookup.
       JWTClaimsSet claims = jwt.getJWTClaimsSet();
       Date issuedAt = claims.getIssueTime();
-      if (issuedAt == null
-          || Math.abs(Instant.now().getEpochSecond() - issuedAt.toInstant().getEpochSecond())
-              > MAX_WEBHOOK_AGE_SECONDS) {
+      if (!isCurrent(issuedAt)) {
         logger.warn("Plaid webhook rejected: JWT iat missing or outside the 5 minute window");
         return false;
       }
@@ -113,17 +102,33 @@ public class PlaidWebhookVerificationService {
         logger.warn("Plaid webhook rejected: request body hash mismatch");
         return false;
       }
-      return true;
+      ECKey verificationKey = resolveVerificationKey(keyId.trim());
+      if (verificationKey == null) {
+        logger.warn("Plaid webhook rejected: no verification key available");
+        return false;
+      }
+      if (!jwt.verify(new ECDSAVerifier(verificationKey))) {
+        logger.warn("Plaid webhook rejected: JWT signature verification failed");
+        return false;
+      }
+
+      return isCurrent(issuedAt);
     } catch (Exception ex) {
-      logger.warn("Plaid webhook verification failed: {}", ex.getMessage());
+      logger.warn("Plaid webhook verification failed ({})", ex.getClass().getSimpleName());
       return false;
     }
+  }
+
+  private static boolean isCurrent(Date issuedAt) {
+    return issuedAt != null
+        && Math.abs(Instant.now().getEpochSecond() - issuedAt.toInstant().getEpochSecond())
+            <= MAX_WEBHOOK_AGE_SECONDS;
   }
 
   private ECKey resolveVerificationKey(String keyId) {
     CachedKey cached = keyCache.get(keyId);
     if (cached != null && !cached.expired()) {
-      return cached.jwk() instanceof ECKey ecKey ? ecKey : null;
+      return cached.jwk();
     }
 
     JsonNode keyNode = requestVerificationKey(keyId);
@@ -132,14 +137,25 @@ public class PlaidWebhookVerificationService {
     }
     try {
       JWK jwk = JWK.parse(keyNode.toString());
-      if (!(jwk instanceof ECKey ecKey)) {
-        logger.warn("Plaid verification key for kid={} is not an EC key", keyId);
+      if (!(jwk instanceof ECKey ecKey) || !keyId.equals(ecKey.getKeyID())) {
+        logger.warn("Plaid returned an invalid verification key identity");
         return null;
       }
-      keyCache.put(keyId, new CachedKey(ecKey, Instant.now()));
+      Instant expiresAt = Instant.now().plusSeconds(KEY_CACHE_TTL_SECONDS);
+      JsonNode expiration = keyNode.path("expired_at");
+      if (!expiration.isMissingNode() && !expiration.isNull()) {
+        if (!expiration.isIntegralNumber() || !expiration.canConvertToLong()) {
+          return null;
+        }
+        Instant providerExpiration = Instant.ofEpochSecond(expiration.asLong());
+        if (providerExpiration.isBefore(expiresAt)) expiresAt = providerExpiration;
+      }
+      CachedKey candidate = new CachedKey(ecKey, expiresAt);
+      if (candidate.expired()) return null;
+      keyCache.put(keyId, candidate);
       return ecKey;
     } catch (Exception ex) {
-      logger.warn("Could not parse Plaid verification key for kid={}: {}", keyId, ex.getMessage());
+      logger.warn("Could not parse Plaid verification key ({})", ex.getClass().getSimpleName());
       return null;
     }
   }
@@ -165,7 +181,7 @@ public class PlaidWebhookVerificationService {
       return response == null ? null : response.get("key");
     } catch (RestClientException ex) {
       logger.error(
-          "Failed to fetch Plaid webhook verification key for kid={}: {}", keyId, ex.getMessage());
+          "Failed to fetch Plaid webhook verification key ({})", ex.getClass().getSimpleName());
       return null;
     }
   }

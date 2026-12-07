@@ -62,7 +62,7 @@ public class BankingConfiguration {
 
   @Bean
   PlaidWebhookVerificationService plaidWebhookVerification(
-      @Qualifier("plaidRestClient") RestClient client, PlaidBankGateway.Settings settings) {
+      @Qualifier("plaidWebhookKeyClient") RestClient client, PlaidBankGateway.Settings settings) {
     return new PlaidWebhookVerificationService(client, settings);
   }
 

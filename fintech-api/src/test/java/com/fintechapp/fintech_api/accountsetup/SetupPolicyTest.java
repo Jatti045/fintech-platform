@@ -39,6 +39,14 @@ class SetupPolicyTest {
   }
 
   @Test
+  void directConstructionEnforcesTheSetupContract() {
+    assertEquals("CAD", new SetupSettings(0, "cad").currency());
+    assertThrows(SetupSettings.InvalidIncome.class, () -> new SetupSettings(-1, "CAD"));
+    assertThrows(SetupSettings.InvalidCurrency.class, () -> new SetupSettings(0, "xyz"));
+    assertThrows(SetupSettings.InvalidCurrency.class, () -> new SetupSettings(0, null));
+  }
+
+  @Test
   void persistsAndAssemblesTheSameUtcPeriodAcrossTheYearBoundary() {
     when(store.lock(OWNER)).thenReturn(Optional.of(account));
     when(account.currency()).thenReturn("USD");

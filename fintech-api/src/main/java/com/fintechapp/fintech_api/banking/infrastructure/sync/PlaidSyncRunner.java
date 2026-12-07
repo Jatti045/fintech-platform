@@ -98,6 +98,7 @@ public class PlaidSyncRunner implements RunBankSync {
     Duration timeout = Duration.ofMillis(itemLockTimeoutMs);
     Duration leaseDuration = Duration.ofMillis(Math.max(itemLockLeaseDurationMs, 30_000L));
 
+    if (heartbeat != null) heartbeat.run();
     // Step A — secure the two-tier lock (local mutex + distributed lease).
     try {
       if (!acquireItemLock(itemId, lockToken, timeout, leaseDuration)) {
@@ -107,7 +108,6 @@ public class PlaidSyncRunner implements RunBankSync {
       throw ex;
     } catch (RuntimeException ex) {
       logger.error("Failed to acquire Plaid sync lease for item_id={}", itemId, ex);
-      markSyncError(itemId);
       throw ex;
     }
     long lockHeldSince = System.currentTimeMillis();
@@ -143,7 +143,7 @@ public class PlaidSyncRunner implements RunBankSync {
           hasMore,
           System.currentTimeMillis() - runStart,
           Thread.currentThread().getName());
-      clearSyncError(itemId);
+      clearSyncError(itemId, lockToken);
     } catch (StalePlaidSyncPageException ex) {
       // A newer owner/cursor can continue from persisted state. This is not
       // a Plaid failure and must not mark the item unhealthy.
@@ -157,7 +157,8 @@ public class PlaidSyncRunner implements RunBankSync {
           ex.getClass().getSimpleName());
       // Persisted item health — NOT an in-memory flag. The clients show a
       // non-dismissible warning and offer a manual retry.
-      markSyncError(itemId);
+      if (heartbeat != null) heartbeat.run();
+      markSyncError(itemId, lockToken);
       if (ex instanceof RuntimeException runtime) throw runtime;
       throw new PlaidSyncDeferredException("SYNC_ERROR", ex);
     } finally {
@@ -176,9 +177,9 @@ public class PlaidSyncRunner implements RunBankSync {
    * "trouble syncing" warning. Never throws: the flag is best-effort operator feedback on an
    * already-failed sync.
    */
-  private void markSyncError(String itemId) {
+  private void markSyncError(String itemId, String lockToken) {
     try {
-      if (connections.recordSyncError(itemId, true)) {
+      if (connections.recordSyncError(itemId, lockToken, true)) {
         logger.warn("Marked item_id={} with syncError after a failed sync", itemId);
       }
     } catch (Exception persistEx) {
@@ -190,9 +191,9 @@ public class PlaidSyncRunner implements RunBankSync {
    * Clears {@code syncError} after a completed sync run. Best-effort and guarded exactly like
    * {@link #markSyncError(String)}.
    */
-  private void clearSyncError(String itemId) {
+  private void clearSyncError(String itemId, String lockToken) {
     try {
-      if (connections.recordSyncError(itemId, false)) {
+      if (connections.recordSyncError(itemId, lockToken, false)) {
         logger.info("Cleared syncError for item_id={} after a successful sync", itemId);
       }
     } catch (Exception persistEx) {

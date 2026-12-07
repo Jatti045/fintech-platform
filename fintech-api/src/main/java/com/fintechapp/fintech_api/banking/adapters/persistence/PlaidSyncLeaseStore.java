@@ -73,14 +73,10 @@ public class PlaidSyncLeaseStore implements SyncLeaseStore {
     }
     int updated = plaidItemRepository.releaseSyncLock(itemId, token);
     if (updated > 0) {
-      logger.info("Released distributed sync lease for item_id={} token={}", itemId, token);
+      logger.debug("Released distributed sync lease");
       return true;
     }
-    logger.debug(
-        "Did not release distributed sync lease for item_id={} token={} (already released or"
-            + " expired)",
-        itemId,
-        token);
+    logger.debug("Distributed sync lease was already released, expired, or replaced");
     return false;
   }
 

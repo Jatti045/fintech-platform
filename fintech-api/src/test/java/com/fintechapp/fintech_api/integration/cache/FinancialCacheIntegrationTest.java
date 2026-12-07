@@ -95,6 +95,32 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     return month.withDayOfMonth(1).atStartOfDay().toInstant(ZoneOffset.UTC);
   }
 
+  @Test
+  void incompatibleSummaryPayloadFallsBackToPostgresAndIsReplaced() throws Exception {
+    User user = createUser("cache-type@example.com", "Password123!", "cache-type");
+    String key = CacheConfig.FINANCIAL_SUMMARY_CACHE + "::"
+        + user.getId() + ":" + currentYear() + ":" + currentMonthIndex();
+    String incompatible = "{\"@class\":\"synthetic.IncompatibleType\"}";
+    redisTemplate.opsForValue().set(key, incompatible);
+    try {
+      mockMvc.perform(
+              get("/api/financial-summary")
+                  .header(authHeaderName(), authHeader(user))
+                  .param("month", String.valueOf(currentMonthIndex()))
+                  .param("year", String.valueOf(currentYear())))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.totalAmount").value(0.0));
+      verify(reports, times(1))
+          .report(any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+      String cached = redisTemplate.opsForValue().get(key);
+      Assertions.assertNotNull(cached);
+      Assertions.assertFalse(cached.contains("@class"));
+    } finally {
+      redisTemplate.delete(key);
+      userRepository.deleteById(user.getId());
+    }
+  }
+
   // ── Miss → hit → mutation invalidation ──────────────────────────────────
 
   @Test
@@ -564,9 +590,18 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     String key = RECURRING_KEY_PREFIX + user.getId();
     String cached = redisTemplate.opsForValue().get(key);
     Assertions.assertNotNull(cached);
-    Assertions.assertTrue(cached.contains("RecurringPaymentsResponse$Data"));
-    Assertions.assertTrue(cached.contains("RecurringPaymentsResponse$Item"));
-    Assertions.assertTrue(cached.contains("java.util.ArrayList"));
+    var cachedPayments = new tools.jackson.databind.ObjectMapper().readTree(cached)
+        .path("recurringPayments");
+    Assertions.assertTrue(cachedPayments.isArray());
+    Assertions.assertEquals(1, cachedPayments.size());
+    Assertions.assertFalse(cached.contains("@class"));
+
+    mockMvc
+        .perform(get("/api/recurring-payments").header(authHeaderName(), authHeader(user)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.recurringPayments", hasSize(1)));
+    verify(spyTransactionRepository, times(1))
+        .findByUser_IdAndTypeAndDateGreaterThanEqualOrderByDateAsc(anyString(), any(), any());
     long ttl = redisTemplate.getExpire(key, TimeUnit.SECONDS);
     Assertions.assertTrue(ttl > 840 && ttl <= 900, "Unexpected recurring TTL: " + ttl);
 

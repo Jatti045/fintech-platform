@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fintechapp.fintech_api.banking.application.ports.ProviderFailure;
 import com.fintechapp.fintech_api.banking.domain.ImportedLedgerTreatment;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
@@ -199,8 +200,8 @@ class PlaidSyncPageBridgeTest {
 
     when(encryptionService.decrypt("encrypted")).thenReturn(ACCESS_TOKEN);
     when(plaidItemRepository.findByItemId("item-1")).thenReturn(Optional.of(item));
-    when(plaidItemRepository.findByItemIdForUpdate("item-1")).thenReturn(Optional.of(item));
-    when(userRepository.findById("user-1")).thenReturn(Optional.of(user));
+    org.mockito.Mockito.lenient().when(plaidItemRepository.findByItemIdForUpdate("item-1")).thenReturn(Optional.of(item));
+    org.mockito.Mockito.lenient().when(userRepository.findById("user-1")).thenReturn(Optional.of(user));
   }
 
   /** Stubs the Plaid HTTP call to throw a Plaid error response (non-2xx status). */
@@ -543,10 +544,23 @@ class PlaidSyncPageBridgeTest {
   }
 
   @Test
-  void syncPage_plaidErrorResponse_surfacesActualPlaidError() {
-    // Plaid rejects the request (e.g. INVALID_API_KEYS). The error payload
-    // must be surfaced in the 502 message and the full body logged — not
-    // swallowed into a generic "unavailable" message.
+  void malformedPagesFailBeforeLedgerWrites() throws Exception {
+    for (String changes : List.of(
+        "\"added\":{},\"modified\":[],\"removed\":[]",
+        "\"added\":[],\"modified\":[],\"removed\":[{}]",
+        "\"added\":[{\"transaction_id\":\"x\",\"date\":\"2026-12-01\"}],\"modified\":[],\"removed\":[]",
+        "\"added\":[{\"transaction_id\":\"x\",\"date\":\"bad\",\"amount\":1}],\"modified\":[],\"removed\":[]")) {
+      stubSyncPage(mapper.readTree("{" + changes + ",\"has_more\":false,\"next_cursor\":\"C1\"}"));
+      var failure = assertThrows(
+          ResponseStatusException.class,
+          () -> service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
+      assertEquals("INVALID_SYNC_PAGE", ((ProviderFailure) failure.getCause()).diagnosticCode());
+    }
+    org.mockito.Mockito.verifyNoInteractions(ingestService);
+  }
+
+  @Test
+  void syncPage_plaidErrorResponse_retainsDiagnosticWithoutExposingProviderMessage() {
     String errorBody =
         """
         {"display_message":null,"error_code":"INVALID_API_KEYS",
@@ -563,14 +577,12 @@ class PlaidSyncPageBridgeTest {
                     "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
 
     assertEquals(HttpStatus.BAD_GATEWAY, ex.getStatusCode());
-    assertTrue(ex.getReason().contains("INVALID_API_KEYS"));
-    assertTrue(ex.getReason().contains("invalid client_id or secret provided"));
+    assertEquals("Plaid request failed.", ex.getReason());
+    assertEquals("INVALID_API_KEYS", ((ProviderFailure) ex.getCause()).diagnosticCode());
   }
 
   @Test
-  void syncPage_plaidErrorResponse_nonJsonBody_isSurfacedRaw() {
-    // An intermediary (e.g. a proxy error page) returning non-JSON must not
-    // be lost either.
+  void syncPage_plaidErrorResponse_nonJsonBodyIsRedacted() {
     stubSyncPageError("<html>502 Bad Gateway</html>");
 
     ResponseStatusException ex =
@@ -581,7 +593,7 @@ class PlaidSyncPageBridgeTest {
                     "item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
 
     assertEquals(HttpStatus.BAD_GATEWAY, ex.getStatusCode());
-    assertTrue(ex.getReason().contains("<html>502 Bad Gateway</html>"));
+    assertEquals("Plaid request failed.", ex.getReason());
   }
 
   @Test

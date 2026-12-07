@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.banking.infrastructure.ledger;
 
+import com.fintechapp.fintech_api.banking.application.ports.ProviderFailure;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidCategoryFormatter;
 import com.fintechapp.fintech_api.banking.adapters.plaid.PlaidTaxonomy;
 import com.fintechapp.fintech_api.banking.domain.ImportedLedgerTreatment;
@@ -509,10 +510,15 @@ public class PlaidTransactionIngestService {
             cardPayment);
 
     if (inserted == 0) {
-      // The row already exists — reconcile it as an update (modified).
-      transactionRepository
-          .findByPlaidTransactionIdAndUser_Id(plaidTx.transactionId(), user.getId())
-          .ifPresent(tx -> applyUpdate(tx, user, plaidTx));
+      // An unowned unique-key collision must abort the sequence before its checkpoint.
+      Transaction existing =
+          transactionRepository
+              .findByPlaidTransactionIdAndUser_Id(plaidTx.transactionId(), user.getId())
+              .orElseThrow(() -> new ProviderFailure(
+                  ProviderFailure.Kind.PERMANENT,
+                  "TRANSACTION_IDENTITY_CONFLICT",
+                  "Bank transaction identity could not be reconciled."));
+      applyUpdate(existing, user, plaidTx);
       return;
     }
 

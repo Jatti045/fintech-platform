@@ -105,6 +105,34 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
   }
 
   @Test
+  void rollingBackAccountPurgeRestoresLedgerAndBankJobState() {
+    PlaidItem item = item("access-sandbox-purge-rollback");
+    syncJobs.requestSync(item.getItemId(), true);
+    Instant date = Instant.parse("2026-10-01T00:00:00Z");
+    var budget = createBudget(user, "Food", 100, date);
+    var transaction = createTransaction(user, budget, "Retained expense", date, "Food",
+        TransactionType.EXPENSE, 10);
+
+    new TransactionTemplate(manager).executeWithoutResult(status -> {
+      users.deleteAccount(user.getId(), auth);
+      transactionRepository.flush();
+      assertFalse(userRepository.existsById(user.getId()));
+      assertFalse(transactionRepository.existsById(transaction.getId()));
+      assertFalse(budgetRepository.existsById(budget.getId()));
+      assertTrue(syncJobs.statusForItem(item.getItemId()).isEmpty());
+      assertEquals(1, count(item));
+      status.setRollbackOnly();
+    });
+
+    assertTrue(userRepository.existsById(user.getId()));
+    assertTrue(transactionRepository.existsById(transaction.getId()));
+    assertTrue(budgetRepository.existsById(budget.getId()));
+    assertTrue(items.existsById(item.getId()));
+    assertEquals("QUEUED", syncJobs.statusForItem(item.getItemId()).orElseThrow().status());
+    assertEquals(0, count(item));
+  }
+
+  @Test
   void disconnectDisablesSyncKeepsHistoryAndDurablyQueuesEncryptedCredential() throws Exception {
     PlaidItem item = item("access-sandbox-disconnect");
     syncJobs.requestSync(item.getItemId(), true);

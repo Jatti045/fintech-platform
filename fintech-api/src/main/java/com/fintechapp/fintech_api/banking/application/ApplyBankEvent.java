@@ -18,12 +18,8 @@ public final class ApplyBankEvent implements HandleBankEvent {
   public void handle(BankReference connection, Event event) {
     switch (event) {
       case TRANSACTIONS_AVAILABLE -> jobs.requestSync(connection.value(), false);
-      case REAUTHORIZATION_REQUIRED -> {
-        if (connections.markExpired(connection)) jobs.markActionRequired(connection.value());
-      }
-      case REAUTHORIZATION_COMPLETED -> {
-        if (connections.markRepaired(connection)) jobs.requestSync(connection.value(), false);
-      }
+      case REAUTHORIZATION_REQUIRED -> connections.markExpired(connection);
+      case REAUTHORIZATION_COMPLETED -> connections.markRepaired(connection);
       case PERMISSION_REVOKED -> connections.removeRevoked(connection);
     }
   }

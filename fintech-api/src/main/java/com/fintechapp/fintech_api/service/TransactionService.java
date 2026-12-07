@@ -159,7 +159,7 @@ public class TransactionService {
     }
 
     PageRequest pageRequest =
-        PageRequest.of(pageNum - 1, limitNum, Sort.by(Sort.Direction.DESC, "date"));
+        PageRequest.of(pageNum - 1, limitNum, Sort.by(Sort.Direction.DESC, "date", "id"));
     Page<Transaction> page = transactionRepository.findAll(spec, pageRequest);
     List<Transaction> transactions = page.getContent();
     long totalCount = page.getTotalElements();
@@ -211,7 +211,7 @@ public class TransactionService {
           "Missing required fields: name, date, category, type, and amount are required");
     }
 
-    if (request.amount() <= 0) {
+    if (!Double.isFinite(request.amount()) || request.amount() <= 0) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount must be a positive number");
     }
 
@@ -260,7 +260,7 @@ public class TransactionService {
     }
     double originalAmount =
         request.originalAmount() != null ? request.originalAmount() : request.amount();
-    if (originalAmount <= 0) {
+    if (!Double.isFinite(originalAmount) || originalAmount <= 0) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "originalAmount must be a positive number");
     }
@@ -320,6 +320,9 @@ public class TransactionService {
     String originalCurrency = requestedCurrency != null ? requestedCurrency : baseCurrency;
     double normalizedAmount =
         currencyConversionService.convert(originalAmount, originalCurrency, baseCurrency);
+    if (!Double.isFinite(normalizedAmount)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount cannot be represented");
+    }
 
     Transaction transaction = new Transaction();
     transaction.setUser(user);
@@ -332,10 +335,10 @@ public class TransactionService {
     transaction.setOriginalCurrency(originalCurrency);
     transaction.setOriginalAmount(originalAmount);
     transaction.setDescription(description);
-    transaction.setBudget(budget);
     transaction.setNameOverride(transaction.getName());
     transaction.setCategoryOverride(transaction.getCategory());
-    if (budget != null) {
+    if (isExpense) {
+      transaction.setBudget(budget);
       transaction.setBudgetOverrideId(budget.getId());
       transaction.setBudgetOverrideCategory(budget.getCategory());
     }
@@ -464,7 +467,7 @@ public class TransactionService {
 
     double newAmount = existing.getAmount();
     if (request.amount() != null) {
-      if (request.amount() <= 0) {
+      if (!Double.isFinite(request.amount()) || request.amount() <= 0) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST, "Amount must be a positive number");
       }
@@ -533,7 +536,8 @@ public class TransactionService {
     if (!StringUtils.hasText(resolvedOriginalCurrency)) {
       resolvedOriginalCurrency = resolvedBaseCurrency;
     }
-    if (resolvedOriginalAmount <= 0) {
+    if (resolvedOriginalAmount <= 0
+        || (request.originalAmount() != null && !Double.isFinite(resolvedOriginalAmount))) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "originalAmount must be a positive number");
     }
@@ -543,6 +547,9 @@ public class TransactionService {
       newAmount =
           currencyConversionService.convert(
               resolvedOriginalAmount, resolvedOriginalCurrency, resolvedBaseCurrency);
+      if (!Double.isFinite(newAmount)) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount cannot be represented");
+      }
     }
 
     if (expenseCredit) {
