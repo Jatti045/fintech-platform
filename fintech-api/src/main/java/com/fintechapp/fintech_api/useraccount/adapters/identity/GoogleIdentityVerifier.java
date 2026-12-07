@@ -1,6 +1,7 @@
 package com.fintechapp.fintech_api.useraccount.adapters.identity;
 
 import com.fintechapp.fintech_api.useraccount.application.AccountAuthentication.GoogleIdentity;
+import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -17,8 +18,13 @@ public class GoogleIdentityVerifier {
 
   public Optional<GoogleIdentity> verify(String idToken)
       throws GeneralSecurityException, IOException {
-    var token = verifier.verify(idToken);
-    if (token == null) {
+    GoogleIdToken token;
+    try {
+      token = GoogleIdToken.parse(verifier.getJsonFactory(), idToken);
+    } catch (IllegalArgumentException | IOException malformed) {
+      return Optional.empty();
+    }
+    if (!verifier.verify(token)) {
       return Optional.empty();
     }
     var payload = token.getPayload();

@@ -2,7 +2,6 @@ package com.fintechapp.fintech_api.integration.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,11 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
+import com.fintechapp.fintech_api.useraccount.adapters.identity.GoogleIdentityVerifier;
+import com.fintechapp.fintech_api.useraccount.application.AccountAuthentication.GoogleIdentity;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -39,7 +39,7 @@ class AccountSetupIntegrationTest extends BaseIntegrationTest {
   private static final String PASSWORD = "Password123!";
   private static final String SETUP_PATH = "/api/users/me/setup";
 
-  @MockitoBean private GoogleIdTokenVerifier googleVerifier;
+  @MockitoBean private GoogleIdentityVerifier googleVerifier;
   @Autowired private JdbcTemplate jdbc;
 
   private String committedAccountEmail;
@@ -152,13 +152,11 @@ class AccountSetupIntegrationTest extends BaseIntegrationTest {
 
   @Test
   void firstGoogleSignInRequiresSetupAndAcceptsExplicitZero() throws Exception {
-    var token = mock(GoogleIdToken.class);
-    var payload = new GoogleIdToken.Payload().setEmail("setup-google@example.com");
-    payload.setEmailVerified(true);
-    payload.setSubject("setup-google-subject");
-    payload.set("name", "Google User");
-    when(token.getPayload()).thenReturn(payload);
-    when(googleVerifier.verify("mock-google-token")).thenReturn(token);
+    when(googleVerifier.verify("mock-google-token"))
+        .thenReturn(
+            Optional.of(
+                new GoogleIdentity(
+                    "setup-google-subject", "setup-google@example.com", "Google User")));
     String header = googleLogin(false);
 
     mockMvc
