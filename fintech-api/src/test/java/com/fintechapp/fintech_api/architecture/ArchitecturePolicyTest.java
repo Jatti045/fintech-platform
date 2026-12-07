@@ -37,8 +37,8 @@ class ArchitecturePolicyTest {
                 "public class PlaidSyncJobWorker {"
                     + " architecturefixtures.banking.adapters.plaid.Provider provider; }"),
             Map.entry(
-                "useraccount.adapters.persistence.JpaUserAccountAdapter",
-                "public class JpaUserAccountAdapter {"
+                "useraccount.adapters.persistence.JpaAccountDeletion",
+                "public class JpaAccountDeletion {"
                     + " architecturefixtures.banking.adapters.plaid.Provider provider; }"),
             Map.entry(
                 "service.CompatibilityFacade",
@@ -235,7 +235,7 @@ class ArchitecturePolicyTest {
   void bankingEntrypointsCannotReachProviderImplementations() {
     rejects("BANKING_ENTRY_POINT", "banking.infrastructure.web.PlaidController");
     rejects("BANKING_ENTRY_POINT", "banking.infrastructure.sync.PlaidSyncJobWorker");
-    rejects("BANKING_ENTRY_POINT", "useraccount.adapters.persistence.JpaUserAccountAdapter");
+    rejects("BANKING_ENTRY_POINT", "useraccount.adapters.persistence.JpaAccountDeletion");
   }
 
   @Test

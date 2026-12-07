@@ -161,7 +161,7 @@ class FinancialReportIntegrationTest extends BaseIntegrationTest {
 
   @Test
   void reportingHandlesLeapYearsYearBoundariesCurrencyAndExpectedIncome() {
-    user.setCurrency("EUR");
+    user.changeBaseCurrency("EUR");
     userRepository.save(user);
     createMonthlyIncome(user, Instant.parse("2023-12-01T00:00:00Z"), 1000);
     createTransaction(

@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.service;
 
+import static com.fintechapp.fintech_api.support.UserFixtures.userWithId;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,8 +62,7 @@ class PlaidSyncRunnerTest {
             syncLockService,
             30_000,
             120_000);
-    User user = new User();
-    user.setId("user-1");
+    User user = userWithId("user-1");
     item = new PlaidItem();
     item.setItemId("item-1");
     item.setUser(user);

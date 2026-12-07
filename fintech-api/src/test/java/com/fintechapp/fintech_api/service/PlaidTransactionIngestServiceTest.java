@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.service;
 
+import static com.fintechapp.fintech_api.support.UserFixtures.userWithId;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -10,8 +11,10 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -94,9 +97,8 @@ class PlaidTransactionIngestServiceTest {
   }
 
   private User user() {
-    User u = new User();
-    u.setId("user-1");
-    u.setCurrency("CAD");
+    User u = userWithId("user-1");
+    u.changeBaseCurrency("CAD");
     return u;
   }
 
@@ -381,7 +383,13 @@ class PlaidTransactionIngestServiceTest {
     stubNewTransactionInsert();
 
     User u = user();
-    u.setCurrency(userCurrency);
+    if (userCurrency == null || !userCurrency.matches("[A-Z]{3}")) {
+      // Exercise the ingest fallback for noncanonical historical account data.
+      u = spy(u);
+      doReturn(userCurrency).when(u).getCurrency();
+    } else {
+      u.changeBaseCurrency(userCurrency);
+    }
     service.upsertTransaction(
         u, plaidTx("c-" + iso + unofficial, "X", "X", 1.0, Instant.now(), iso, unofficial));
 

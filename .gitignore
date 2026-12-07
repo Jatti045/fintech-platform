@@ -34,3 +34,6 @@ Thumbs.db
 client/keys/
 *.jks
 @jamesattia__budgee-app.jks
+
+# Standalone site repository
+/sites/fundleaf-budget/
