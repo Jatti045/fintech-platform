@@ -159,7 +159,7 @@ public class TransactionService {
     }
 
     PageRequest pageRequest =
-        PageRequest.of(pageNum - 1, limitNum, Sort.by(Sort.Direction.DESC, "date"));
+        PageRequest.of(pageNum - 1, limitNum, Sort.by(Sort.Direction.DESC, "date", "id"));
     Page<Transaction> page = transactionRepository.findAll(spec, pageRequest);
     List<Transaction> transactions = page.getContent();
     long totalCount = page.getTotalElements();

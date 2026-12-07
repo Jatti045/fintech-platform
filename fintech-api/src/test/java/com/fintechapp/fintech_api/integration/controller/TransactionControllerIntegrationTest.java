@@ -295,6 +295,32 @@ class TransactionControllerIntegrationTest extends BaseIntegrationTest {
         .andExpect(jsonPath("$.data.transaction[0].name").value("Lunch"));
   }
 
+  @Test
+  void getTransactions_usesIdToOrderSameDateAcrossPages() throws Exception {
+    User user = createUser("tx-page@example.com", "Password123!", "tx-page");
+    User other = createUser("tx-other-page@example.com", "Password123!", "tx-other");
+    Instant date = Instant.parse("2026-03-05T10:00:00Z");
+    Transaction first =
+        createTransaction(user, null, "First", date, "Food", TransactionType.EXPENSE, 12);
+    Transaction second =
+        createTransaction(user, null, "Second", date, "Food", TransactionType.EXPENSE, 9);
+    createTransaction(other, null, "Other", date, "Food", TransactionType.EXPENSE, 3);
+    String higher = first.getId().compareTo(second.getId()) > 0 ? first.getId() : second.getId();
+    String lower = higher.equals(first.getId()) ? second.getId() : first.getId();
+
+    for (String page : new String[] {"1", "2"}) {
+      mockMvc
+          .perform(
+              get("/api/transactions")
+                  .header(authHeaderName(), authHeader(user))
+                  .param("page", page)
+                  .param("limit", "1"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.transaction", hasSize(1)))
+          .andExpect(jsonPath("$.data.transaction[0].id").value(page.equals("1") ? higher : lower));
+    }
+  }
+
   // Asserts the transaction endpoint is focused on transaction data and no
   // longer bundles financial summary/aggregate information. Aggregates are
   // served by GET /api/financial-summary instead.
