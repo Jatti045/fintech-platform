@@ -226,3 +226,15 @@ verification passed 505 tests. Ambiguous cross-item identity and removals,
 the total sequence limit, and PostgreSQL evidence remain open.
 
 Provider contract: https://plaid.com/docs/api/products/transactions/#transactionssync
+
+### G2 operational redaction and B2 cross-owner identity
+
+Lease acquisition and webhook verification logs omit tokens, verifier
+key IDs and exception messages. Existing dead-letter persistence and HTTP
+behavior are preserved pending the retention decision. An insertion
+collision with no owner-scoped row now aborts the sequence; it can no
+longer advance the cursor while dropping the observation. The unit
+fixture tests the classified failure and the PostgreSQL fixture checks
+rollback of an earlier insert, budget changes and the checkpoint.
+Same-owner cross-item reconnect and removal authority remain open.
+Local Maven verification passed 506 tests.

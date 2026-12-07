@@ -200,7 +200,7 @@ public class PlaidController {
       payload = objectMapper.readValue(rawBody, new TypeReference<Map<String, Object>>() {});
     } catch (JacksonException ex) {
       // Malformed payload — dead-letter and ack 200 so Plaid does not retry.
-      logger.error("Received malformed Plaid webhook payload; dead-lettering: {}", ex.getMessage());
+      logger.warn("Received malformed verified Plaid webhook payload ({})", ex.getClass().getSimpleName());
       webhookService.deadLetterWebhook(rawBody, ex);
       return ResponseEntity.ok(Map.of("success", true));
     }

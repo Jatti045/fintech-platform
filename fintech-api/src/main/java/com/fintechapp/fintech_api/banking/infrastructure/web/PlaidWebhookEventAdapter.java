@@ -206,7 +206,7 @@ public class PlaidWebhookEventAdapter {
       failedWebhookRepository.save(deadLetter);
       logger.warn("Dead-lettered failed Plaid webhook (item_id={})", deadLetter.getItemId());
     } catch (Exception persistEx) {
-      logger.error("Failed to persist dead-letter webhook", persistEx);
+      logger.error("Failed to persist dead-letter webhook ({})", persistEx.getClass().getSimpleName());
     }
   }
 

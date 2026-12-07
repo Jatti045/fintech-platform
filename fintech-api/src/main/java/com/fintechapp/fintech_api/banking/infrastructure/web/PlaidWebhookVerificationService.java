@@ -69,7 +69,7 @@ public class PlaidWebhookVerificationService {
 
       // Plaid signs webhooks with ES256 only; reject anything else.
       if (!JWSAlgorithm.ES256.equals(header.getAlgorithm())) {
-        logger.warn("Plaid webhook rejected: unexpected JWT algorithm {}", header.getAlgorithm());
+        logger.warn("Plaid webhook rejected: unexpected JWT algorithm");
         return false;
       }
       String keyId = header.getKeyID();
@@ -80,7 +80,7 @@ public class PlaidWebhookVerificationService {
 
       ECKey verificationKey = resolveVerificationKey(keyId.trim());
       if (verificationKey == null) {
-        logger.warn("Plaid webhook rejected: no verification key available for kid={}", keyId);
+        logger.warn("Plaid webhook rejected: no verification key available");
         return false;
       }
       if (!jwt.verify(new ECDSAVerifier(verificationKey))) {
@@ -115,7 +115,7 @@ public class PlaidWebhookVerificationService {
       }
       return true;
     } catch (Exception ex) {
-      logger.warn("Plaid webhook verification failed: {}", ex.getMessage());
+      logger.warn("Plaid webhook verification failed ({})", ex.getClass().getSimpleName());
       return false;
     }
   }
@@ -133,13 +133,13 @@ public class PlaidWebhookVerificationService {
     try {
       JWK jwk = JWK.parse(keyNode.toString());
       if (!(jwk instanceof ECKey ecKey)) {
-        logger.warn("Plaid verification key for kid={} is not an EC key", keyId);
+        logger.warn("Plaid verification key is not an EC key");
         return null;
       }
       keyCache.put(keyId, new CachedKey(ecKey, Instant.now()));
       return ecKey;
     } catch (Exception ex) {
-      logger.warn("Could not parse Plaid verification key for kid={}: {}", keyId, ex.getMessage());
+      logger.warn("Could not parse Plaid verification key ({})", ex.getClass().getSimpleName());
       return null;
     }
   }
@@ -165,7 +165,7 @@ public class PlaidWebhookVerificationService {
       return response == null ? null : response.get("key");
     } catch (RestClientException ex) {
       logger.error(
-          "Failed to fetch Plaid webhook verification key for kid={}: {}", keyId, ex.getMessage());
+          "Failed to fetch Plaid webhook verification key ({})", ex.getClass().getSimpleName());
       return null;
     }
   }

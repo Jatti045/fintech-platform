@@ -58,6 +58,44 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
   @Autowired private JdbcTemplate jdbc;
 
   @Test
+  void crossOwnerIdentityCollisionRollsBackTheWholePage() throws Exception {
+    PlaidItem owner = createItem();
+    PlaidItem contender = createItem();
+    try {
+      String collision = """
+          "added":[{"transaction_id":"cross-owner-collision","amount":20,"date":"2026-10-01"}],
+          "modified":[],"removed":[]
+          """;
+      assertTrue(leases.tryAcquire(owner.getItemId(), "owner-lease", Duration.ofMinutes(5)));
+      service(() -> payload("C1", collision), "C0")
+          .fetchAndApplySyncPage(owner.getItemId(), "owner-lease", new PlaidSyncPageBridge.SyncAttempt());
+      var originalOwner = financialState(owner);
+      var originalContender = financialState(contender);
+      assertTrue(leases.tryAcquire(contender.getItemId(), "contender-lease", Duration.ofMinutes(5)));
+
+      var candidate =
+          service(
+              () -> payload("C1", """
+                  "added":[
+                    {"transaction_id":"earlier-row","amount":10,"date":"2026-10-01"},
+                    {"transaction_id":"cross-owner-collision","amount":21,"date":"2026-10-01"}],
+                  "modified":[],"removed":[]
+                  """),
+              "C0");
+      assertThrows(ResponseStatusException.class,
+          () -> candidate.fetchAndApplySyncPage(
+              contender.getItemId(), "contender-lease", new PlaidSyncPageBridge.SyncAttempt()));
+
+      assertEquals("C0", items.findById(contender.getId()).orElseThrow().getCursor());
+      assertEquals(originalContender, financialState(contender));
+      assertEquals(originalOwner, financialState(owner));
+    } finally {
+      cleanup(contender);
+      cleanup(owner);
+    }
+  }
+
+  @Test
   void unavailableFxLeavesCursorAndFinancialRowsUnchanged() throws Exception {
     PlaidItem item = createItem();
     try {

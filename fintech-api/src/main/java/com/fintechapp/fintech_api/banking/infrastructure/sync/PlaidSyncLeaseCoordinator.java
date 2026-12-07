@@ -65,7 +65,7 @@ public class PlaidSyncLeaseCoordinator {
   public boolean acquireWithTimeout(
       String itemId, String token, Duration timeout, Duration leaseDuration) {
     if (tryAcquire(itemId, token, leaseDuration)) {
-      logger.info("Acquired distributed sync lease for item_id={} token={}", itemId, token);
+      logger.debug("Acquired distributed sync lease");
       return true;
     }
 
@@ -92,8 +92,7 @@ public class PlaidSyncLeaseCoordinator {
       }
 
       if (tryAcquire(itemId, token, leaseDuration)) {
-        logger.warn(
-            "Acquired distributed sync lease for item_id={} token={} after waiting", itemId, token);
+        logger.info("Acquired distributed sync lease after waiting");
         return true;
       }
     }
