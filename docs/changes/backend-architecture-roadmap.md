@@ -261,3 +261,13 @@ verify stale and body-mismatched notifications require zero key fetches.
 The existing HTTP outcome is preserved. Dedicated transport deadlines,
 bounded uncached-key admission and provider retry classification remain open.
 Local Maven verification passed 506 tests.
+
+### L1 currency command transaction boundary
+
+The currency command now enters through its transactional runtime facade.
+The HTTP handler translates the same request and response and the use case
+still locks the owner before checking financial state and scheduling
+eviction. Direct callers of the facade get the same transaction boundary.
+An integration fixture injects an after-write failure and proves rollback.
+Local Java 17 verification passed 506 tests. Remaining L1 slices and the
+hosted PostgreSQL regression remain open.

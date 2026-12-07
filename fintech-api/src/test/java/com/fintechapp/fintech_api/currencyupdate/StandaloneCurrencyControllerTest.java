@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.fintechapp.fintech_api.currencyupdate.adapters.persistence.JpaCurrencyAccountStore;
 import com.fintechapp.fintech_api.currencyupdate.application.ChangeAccountCurrency;
+import com.fintechapp.fintech_api.currencyupdate.infrastructure.TransactionalCurrencyUpdate;
 import com.fintechapp.fintech_api.currencyupdate.infrastructure.web.StandaloneCurrencyController;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.user.UpdateCurrencyRequest;
@@ -53,20 +54,17 @@ class StandaloneCurrencyControllerTest {
 
   @BeforeEach
   void setUp() {
-    controller =
-        new StandaloneCurrencyController(
-            new ChangeAccountCurrency(
-                new JpaCurrencyAccountStore(
-                    userRepository,
-                    transactionRepository,
-                    budgetRepository,
-                    monthlyIncomeService,
-                    incomeCalculationService),
-                owner -> {
-                  cacheInvalidator.evictFinancialSummaryRegion(owner);
-                  cacheInvalidator.evictRecurringPayments(owner);
-                },
-                Clock.systemUTC()));
+    var useCase =
+        new ChangeAccountCurrency(
+            new JpaCurrencyAccountStore(
+                userRepository, transactionRepository, budgetRepository,
+                monthlyIncomeService, incomeCalculationService),
+            owner -> {
+              cacheInvalidator.evictFinancialSummaryRegion(owner);
+              cacheInvalidator.evictRecurringPayments(owner);
+            },
+            Clock.systemUTC());
+    controller = new StandaloneCurrencyController(new TransactionalCurrencyUpdate(useCase));
 
     user = userWithId("user-1");
     user.changeBaseCurrency("USD");
