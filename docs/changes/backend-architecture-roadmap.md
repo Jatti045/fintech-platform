@@ -212,3 +212,17 @@ and confirms that a repayment remains in the ledger while it contributes
 zero to report and budget totals. Local Java 17 verification passed
 502 tests. The PostgreSQL report fixture awaits hosted verification.
 The prior B1 revision passed all four hosted checks (run 47857430794).
+
+### B2 provider page validation
+
+The sequence rejects blank or repeating continuation checkpoints before
+calling the commit adapter, including multi-page cycles. A valid empty
+final page can retain the prior checkpoint. The Plaid gateway requires
+the documented boolean continuation and transaction arrays and rejects
+invalid primary transaction/removal IDs, nonnumeric or nonfinite amounts,
+and observations with no usable date. Malformed pages produce retryable
+classified errors without applying earlier staged pages. Local Maven
+verification passed 505 tests. Ambiguous cross-item identity and removals,
+the total sequence limit, and PostgreSQL evidence remain open.
+
+Provider contract: https://plaid.com/docs/api/products/transactions/#transactionssync

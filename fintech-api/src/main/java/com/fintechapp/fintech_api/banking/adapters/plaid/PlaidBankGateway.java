@@ -158,7 +158,9 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
     }
     JsonNode response = post("/transactions/sync", body);
     String nextCursor = response.path("next_cursor").asString(null);
-    boolean hasMore = response.path("has_more").asBoolean(false);
+    JsonNode continuation = response.path("has_more");
+    if (!continuation.isBoolean()) throw invalidSyncPage();
+    boolean hasMore = continuation.asBoolean();
     if (hasMore && !StringUtils.hasText(nextCursor)) {
       throw new ProviderFailure(
           Kind.RETRYABLE, "RESPONSESTATUSEXCEPTION", "Plaid pagination cursor is missing.");
@@ -174,12 +176,10 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
     }
 
     return new Page(
-        nodes(response, "added").stream().map(this::toTransaction).toList(),
-        nodes(response, "modified").stream().map(this::toTransaction).toList(),
-        nodes(response, "removed").stream()
-            .map(node -> node.path("transaction_id").asString(null))
-            .filter(StringUtils::hasText)
-            .map(PlaidBankGateway::reference)
+        transactionNodes(response, "added").stream().map(this::toTransaction).toList(),
+        transactionNodes(response, "modified").stream().map(this::toTransaction).toList(),
+        transactionNodes(response, "removed").stream()
+            .map(PlaidBankGateway::transactionReference)
             .toList(),
         Map.copyOf(accounts),
         StringUtils.hasText(nextCursor) ? new SyncCheckpoint(nextCursor) : checkpoint,
@@ -192,10 +192,13 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
 
     String rawCategory = readCategory(node);
     String detailed = readPfcDetailed(node);
-    double amount = node.path("amount").asDouble(0.0);
+    JsonNode rawAmount = node.path("amount");
+    if (!rawAmount.isNumber()) throw invalidSyncPage();
+    double amount = rawAmount.asDouble();
+    if (!Double.isFinite(amount)) throw invalidSyncPage();
     JsonNode pfc = node.path("personal_finance_category");
     return new ImportedTransaction(
-        reference(node.path("transaction_id").asText(null)),
+        transactionReference(node),
         reference(node.path("account_id").asText(null)),
         reference(node.path("pending_transaction_id").asText(null)),
         name,
@@ -304,6 +307,21 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
         "Plaid request failed.");
   }
 
+  private static List<JsonNode> transactionNodes(JsonNode response, String field) {
+    if (!response.path(field).isArray()) throw invalidSyncPage();
+    return nodes(response, field);
+  }
+
+  private static BankReference transactionReference(JsonNode node) {
+    JsonNode id = node.path("transaction_id");
+    if (!id.isString() || !StringUtils.hasText(id.asString())) throw invalidSyncPage();
+    return reference(id.asString());
+  }
+
+  private static ProviderFailure invalidSyncPage() {
+    return new ProviderFailure(Kind.RETRYABLE, "INVALID_SYNC_PAGE", "Invalid bank sync response.");
+  }
+
   private static List<JsonNode> nodes(JsonNode root, String field) {
     List<JsonNode> out = new ArrayList<>();
     JsonNode arr = root.get(field);
@@ -373,6 +391,6 @@ public final class PlaidBankGateway implements BankLinkGateway, BankTransactionF
         // fall through
       }
     }
-    return Instant.EPOCH;
+    throw invalidSyncPage();
   }
 }

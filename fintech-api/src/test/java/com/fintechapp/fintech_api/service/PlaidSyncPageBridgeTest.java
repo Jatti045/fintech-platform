@@ -200,8 +200,8 @@ class PlaidSyncPageBridgeTest {
 
     when(encryptionService.decrypt("encrypted")).thenReturn(ACCESS_TOKEN);
     when(plaidItemRepository.findByItemId("item-1")).thenReturn(Optional.of(item));
-    when(plaidItemRepository.findByItemIdForUpdate("item-1")).thenReturn(Optional.of(item));
-    when(userRepository.findById("user-1")).thenReturn(Optional.of(user));
+    org.mockito.Mockito.lenient().when(plaidItemRepository.findByItemIdForUpdate("item-1")).thenReturn(Optional.of(item));
+    org.mockito.Mockito.lenient().when(userRepository.findById("user-1")).thenReturn(Optional.of(user));
   }
 
   /** Stubs the Plaid HTTP call to throw a Plaid error response (non-2xx status). */
@@ -541,6 +541,22 @@ class PlaidSyncPageBridgeTest {
     assertFalse(txById(added, "pay-plaid").transfer());
     // primary == INCOME → income, never a transfer (even with legacy Transfer).
     assertFalse(txById(added, "pay-wages").transfer());
+  }
+
+  @Test
+  void malformedPagesFailBeforeLedgerWrites() throws Exception {
+    for (String changes : List.of(
+        "\"added\":{},\"modified\":[],\"removed\":[]",
+        "\"added\":[],\"modified\":[],\"removed\":[{}]",
+        "\"added\":[{\"transaction_id\":\"x\",\"date\":\"2026-12-01\"}],\"modified\":[],\"removed\":[]",
+        "\"added\":[{\"transaction_id\":\"x\",\"date\":\"bad\",\"amount\":1}],\"modified\":[],\"removed\":[]")) {
+      stubSyncPage(mapper.readTree("{" + changes + ",\"has_more\":false,\"next_cursor\":\"C1\"}"));
+      var failure = assertThrows(
+          ResponseStatusException.class,
+          () -> service.fetchAndApplySyncPage("item-1", "lease-1", new PlaidSyncPageBridge.SyncAttempt()));
+      assertEquals("INVALID_SYNC_PAGE", ((ProviderFailure) failure.getCause()).diagnosticCode());
+    }
+    org.mockito.Mockito.verifyNoInteractions(ingestService);
   }
 
   @Test

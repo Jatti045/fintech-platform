@@ -89,6 +89,39 @@ class BankSyncSequenceTest {
     assertTrue(ledger.transactions.isEmpty());
   }
 
+  @Test
+  void aContinuationCycleNeverCommitsStagedRowsOrCheckpoint() {
+    var ledger = new MemoryLedger();
+    var feed =
+        new FakeBank(
+            new Page(List.of(transaction(PENDING, null, true)), List.of(), List.of(),
+                Map.of(), MIDDLE, true),
+            new Page(List.of(), List.of(), List.of(), Map.of(), END, true),
+            new Page(List.of(), List.of(), List.of(), Map.of(), MIDDLE, true));
+    var sync = new BankSyncSequence(feed, ledger);
+    var attempt = new BankSyncSequence.Attempt();
+
+    sync.stage(CONNECTION, "lease", attempt);
+    sync.stage(CONNECTION, "lease", attempt);
+    var failure =
+        assertThrows(ProviderFailure.class, () -> sync.stage(CONNECTION, "lease", attempt));
+
+    assertEquals("INVALID_PAGE_PROGRESS", failure.diagnosticCode());
+    assertEquals(START, ledger.checkpoint);
+    assertTrue(ledger.transactions.isEmpty());
+    assertEquals(0, ledger.commits);
+  }
+
+  @Test
+  void anEmptyFinalPageMayRetainTheCurrentCheckpoint() {
+    var ledger = new MemoryLedger();
+    var feed = new FakeBank(new Page(List.of(), List.of(), List.of(), Map.of(), START, false));
+    var sync = new BankSyncSequence(feed, ledger);
+    assertFalse(sync.stage(CONNECTION, "lease", new BankSyncSequence.Attempt()).hasMore());
+    assertEquals(START, ledger.checkpoint);
+    assertEquals(1, ledger.commits);
+  }
+
   private static ImportedTransaction transaction(
       BankReference source, BankReference prior, boolean pending) {
     return new ImportedTransaction(
