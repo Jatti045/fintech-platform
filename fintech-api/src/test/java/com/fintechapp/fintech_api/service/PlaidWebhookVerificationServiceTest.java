@@ -76,6 +76,19 @@ class PlaidWebhookVerificationServiceTest {
   }
 
   @Test
+  void verify_rejectsProviderKeyAfterItsDeclaredExpiration() throws Exception {
+    ((tools.jackson.databind.node.ObjectNode) service.keyNode).put("expired_at", 1L);
+    assertFalse(service.verify(sign(claimsFor("{}")).serialize(), "{}"));
+    assertEquals(1, service.keyRequests);
+  }
+
+  @Test
+  void verify_rejectsProviderKeyWithMismatchedIdentity() throws Exception {
+    ((tools.jackson.databind.node.ObjectNode) service.keyNode).put("kid", "other-key");
+    assertFalse(service.verify(sign(claimsFor("{}")).serialize(), "{}"));
+  }
+
+  @Test
   void verify_nullJwt_returnsFalse() {
     assertFalse(service.verify(null, "{}"));
   }

@@ -293,3 +293,13 @@ inside a time-limited read-only transaction. The release rehearsal checks
 it against a disposable fresh schema. Historical rows were not queried
 or modified. A populated, approved dataset is still needed for a census
 of historical anomalies and any proposed cleanup.
+
+### B3 verification transport and key expiry
+
+Verification-key requests have a dedicated transport with configurable
+positive connect/read deadlines (2 s and 4 s defaults). The Link and
+sync transport keeps its existing deadlines. The verifier rejects a key
+whose ID differs from the requested ID and caps the local key-cache
+lifetime at the provider's declared expiration. Signed fixtures verify
+both checks. Local Java 17 verification passed 508 tests. Miss
+concurrency and the provider-facing outage response remain open.

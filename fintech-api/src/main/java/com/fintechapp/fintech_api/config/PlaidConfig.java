@@ -65,9 +65,24 @@ public class PlaidConfig {
 
   @Bean("plaidRestClient")
   public RestClient plaidRestClient(PlaidSettings settings) {
+    return plaidClient(settings, 10_000, 60_000);
+  }
+
+  @Bean("plaidWebhookKeyClient")
+  public RestClient plaidWebhookKeyClient(
+      PlaidSettings settings,
+      @Value("${app.plaid.webhook-key.connect-timeout-ms:2000}") int connectTimeout,
+      @Value("${app.plaid.webhook-key.read-timeout-ms:4000}") int readTimeout) {
+    if (connectTimeout <= 0 || readTimeout <= 0) {
+      throw new IllegalArgumentException("Plaid webhook key deadlines must be positive");
+    }
+    return plaidClient(settings, connectTimeout, readTimeout);
+  }
+
+  private static RestClient plaidClient(PlaidSettings settings, int connectTimeout, int readTimeout) {
     SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-    factory.setConnectTimeout(10_000);
-    factory.setReadTimeout(60_000);
+    factory.setConnectTimeout(connectTimeout);
+    factory.setReadTimeout(readTimeout);
     return RestClient.builder()
         .baseUrl(settings.baseUrl())
         .requestFactory(factory)

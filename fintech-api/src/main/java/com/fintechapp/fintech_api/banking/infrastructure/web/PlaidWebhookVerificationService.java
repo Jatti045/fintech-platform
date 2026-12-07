@@ -40,9 +40,9 @@ public class PlaidWebhookVerificationService {
   private static final long MAX_WEBHOOK_AGE_SECONDS = 5 * 60L;
   private static final long KEY_CACHE_TTL_SECONDS = 24 * 60 * 60L;
 
-  private record CachedKey(JWK jwk, Instant fetchedAt) {
+  private record CachedKey(ECKey jwk, Instant expiresAt) {
     boolean expired() {
-      return Instant.now().isAfter(fetchedAt.plusSeconds(KEY_CACHE_TTL_SECONDS));
+      return !Instant.now().isBefore(expiresAt);
     }
   }
 
@@ -128,7 +128,7 @@ public class PlaidWebhookVerificationService {
   private ECKey resolveVerificationKey(String keyId) {
     CachedKey cached = keyCache.get(keyId);
     if (cached != null && !cached.expired()) {
-      return cached.jwk() instanceof ECKey ecKey ? ecKey : null;
+      return cached.jwk();
     }
 
     JsonNode keyNode = requestVerificationKey(keyId);
@@ -137,11 +137,22 @@ public class PlaidWebhookVerificationService {
     }
     try {
       JWK jwk = JWK.parse(keyNode.toString());
-      if (!(jwk instanceof ECKey ecKey)) {
-        logger.warn("Plaid verification key is not an EC key");
+      if (!(jwk instanceof ECKey ecKey) || !keyId.equals(ecKey.getKeyID())) {
+        logger.warn("Plaid returned an invalid verification key identity");
         return null;
       }
-      keyCache.put(keyId, new CachedKey(ecKey, Instant.now()));
+      Instant expiresAt = Instant.now().plusSeconds(KEY_CACHE_TTL_SECONDS);
+      JsonNode expiration = keyNode.path("expired_at");
+      if (!expiration.isMissingNode() && !expiration.isNull()) {
+        if (!expiration.isIntegralNumber() || !expiration.canConvertToLong()) {
+          return null;
+        }
+        Instant providerExpiration = Instant.ofEpochSecond(expiration.asLong());
+        if (providerExpiration.isBefore(expiresAt)) expiresAt = providerExpiration;
+      }
+      CachedKey candidate = new CachedKey(ecKey, expiresAt);
+      if (candidate.expired()) return null;
+      keyCache.put(keyId, candidate);
       return ecKey;
     } catch (Exception ex) {
       logger.warn("Could not parse Plaid verification key ({})", ex.getClass().getSimpleName());

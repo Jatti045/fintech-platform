@@ -61,6 +61,7 @@ class BankingCompositionTest {
           .andRespond(
               withSuccess("{\"link_token\":\"test-link-token\"}", MediaType.APPLICATION_JSON));
       context.registerBean("plaidRestClient", RestClient.class, client::build);
+      context.registerBean("plaidWebhookKeyClient", RestClient.class, client::build);
       context.registerBean("plaidSyncWorkerExecutor", TaskExecutor.class, () -> Runnable::run);
       context.registerBean("plaidRevocationExecutor", TaskExecutor.class, () -> Runnable::run);
       context.registerBean(
