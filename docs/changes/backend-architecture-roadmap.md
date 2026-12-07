@@ -187,3 +187,17 @@ Finite values retain the existing wire types, scale, and rounding rules.
 Range ceilings and reference contract decisions remain open. Local Java 17
 verification passed 500 tests, including the nonfinite transaction
 regression and the revised provider-response expectations.
+
+### Scope decision and runner lease fencing
+
+The maintainer explicitly deferred I1 legacy Google-only identity binding
+and recovery. The existing release concern S-01 remains documented. This
+PR does not change the sign-in or recovery policy.
+
+B1 repair now invalidates the item lease and the job claim together.
+Runner diagnostic writes check the current token and expiry in the update
+statement. A failure to acquire a lease cannot issue an item health write.
+The concurrency fixture checks that stale workers leave the newer snapshot
+intact and repair revokes the lease without overwriting the checkpoint.
+The existing local non-database gate passed 500 tests. Real PostgreSQL
+verification and a mixed-version worker rollout rehearsal remain open.

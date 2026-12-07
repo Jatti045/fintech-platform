@@ -55,7 +55,8 @@ public interface PlaidItemRepository extends JpaRepository<PlaidItem, String> {
         @Modifying(clearAutomatically = true)
         @Query("""
                             update PlaidItem i
-                            set i.status = :activeStatus, i.reauthRequestedAt = null, i.updatedAt = :updatedAt
+                            set i.status = :activeStatus, i.reauthRequestedAt = null, i.updatedAt = :updatedAt,
+                                i.syncLockToken = null, i.syncLockExpiresAt = null
                             where i.itemId = :itemId and i.status = :requiredStatus
                         """)
         int clearRequiresReauth(@Param("itemId") String itemId,
@@ -66,7 +67,8 @@ public interface PlaidItemRepository extends JpaRepository<PlaidItem, String> {
         @Modifying(clearAutomatically = true)
         @Query("""
                             update PlaidItem i
-                            set i.status = :activeStatus, i.reauthRequestedAt = null, i.updatedAt = :updatedAt
+                            set i.status = :activeStatus, i.reauthRequestedAt = null, i.updatedAt = :updatedAt,
+                                i.syncLockToken = null, i.syncLockExpiresAt = null
                             where i.id = :id and i.user.id = :userId
                         """)
         int completeReauth(@Param("id") String id, @Param("userId") String userId,
@@ -75,11 +77,12 @@ public interface PlaidItemRepository extends JpaRepository<PlaidItem, String> {
         @Transactional
         @Modifying(clearAutomatically = true)
         @Query("""
-                            update PlaidItem i
-                            set i.syncError = :syncError, i.updatedAt = :updatedAt
-                            where i.itemId = :itemId and i.syncError <> :syncError
-                        """)
-        int updateSyncError(@Param("itemId") String itemId,
+                update PlaidItem i
+                set i.syncError = :syncError, i.updatedAt = :updatedAt
+                where i.itemId = :itemId and i.syncError <> :syncError
+                  and i.syncLockToken = :token and i.syncLockExpiresAt > :updatedAt
+                """)
+        int updateLeasedSyncError(@Param("itemId") String itemId, @Param("token") String token,
                         @Param("syncError") boolean syncError, @Param("updatedAt") Instant updatedAt);
 
         /**

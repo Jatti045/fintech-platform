@@ -275,7 +275,7 @@ class PlaidSyncFencingIntegrationTest extends BaseIntegrationTest {
               "C0")
           .fetchAndApplySyncPage(item.getItemId(), "seed", new PlaidSyncPageBridge.SyncAttempt());
       assertTrue(leases.release(item.getItemId(), "seed"));
-      items.updateSyncError(item.getItemId(), true, Instant.now());
+      jdbc.update("UPDATE plaid_items SET sync_error = true WHERE id = ?", item.getId());
       var initial = financialState(item);
       AtomicInteger responses = new AtomicInteger();
       PlaidSyncPageBridge fetcher =

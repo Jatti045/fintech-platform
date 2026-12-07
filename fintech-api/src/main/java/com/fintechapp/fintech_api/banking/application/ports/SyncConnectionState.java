@@ -6,5 +6,5 @@ import java.util.Optional;
 public interface SyncConnectionState {
   Optional<String> ownerOf(String reference);
 
-  boolean recordSyncError(String reference, boolean error);
+  boolean recordSyncError(String reference, String leaseToken, boolean error);
 }

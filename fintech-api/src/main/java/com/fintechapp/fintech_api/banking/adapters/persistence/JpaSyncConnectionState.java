@@ -20,7 +20,7 @@ public final class JpaSyncConnectionState implements SyncConnectionState {
   }
 
   @Override
-  public boolean recordSyncError(String reference, boolean error) {
-    return items.updateSyncError(reference, error, Instant.now()) > 0;
+  public boolean recordSyncError(String reference, String leaseToken, boolean error) {
+    return items.updateLeasedSyncError(reference, leaseToken, error, Instant.now()) > 0;
   }
 }

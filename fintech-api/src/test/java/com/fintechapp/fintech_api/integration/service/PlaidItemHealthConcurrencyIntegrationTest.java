@@ -103,8 +103,9 @@ class PlaidItemHealthConcurrencyIntegrationTest extends BaseIntegrationTest {
 
       PlaidItem current = items.findByItemId(item.getItemId()).orElseThrow();
       assertEquals("C1", current.getCursor());
-      assertEquals(releasedLease ? null : "L2", current.getSyncLockToken());
-      assertEquals(releasedLease ? null : NEW_EXPIRY, current.getSyncLockExpiresAt());
+      boolean repaired = operation.equals("LOGIN_REPAIRED") || operation.equals("COMPLETE_REAUTH");
+      assertEquals(releasedLease || repaired ? null : "L2", current.getSyncLockToken());
+      assertEquals(releasedLease || repaired ? null : NEW_EXPIRY, current.getSyncLockExpiresAt());
       assertEquals(NEW_SYNC_TIME, current.getLastSyncedAt());
       assertEquals("New institution", current.getInstitutionName());
       assertEquals("encrypted-new", current.getAccessTokenEncrypted());
@@ -118,7 +119,7 @@ class PlaidItemHealthConcurrencyIntegrationTest extends BaseIntegrationTest {
         assertEquals(PlaidItemStatus.REQUIRES_REAUTH, current.getStatus());
         assertEquals(Instant.EPOCH, current.getReauthRequestedAt());
       }
-      assertEquals(operation.equals("SYNC_ERROR"), current.isSyncError());
+      assertEquals(operation.equals("SYNC_SUCCESS"), current.isSyncError());
     } finally {
       tx.executeWithoutResult(status -> {
         items.deleteByUser_Id(user.getId());
