@@ -100,3 +100,7 @@ Applied pull-request review, implementation, and Level 4 architecture review. Re
 Java 17 reproduced **492 passing non-database tests** before corrections and **494 passing non-database tests** after corrections, including the architecture gates and Google adapter regressions. Maven compiled the integration fixtures. PostgreSQL 15 bootstrap was denied shared-memory allocation, and Docker was unavailable. PostgreSQL and Redis assertions are unverified. Whitespace and changed Java formatting checks passed.
 
 **Disposition: Blocked.** Obtain green full CI, a decision on legacy Google identity, and a fresh independent review of the remediation revision. Human merge authorization remains pending.
+
+### Follow-up after independent remediation review
+
+A fresh reviewer of af01fe887337d394cb474af63ddce37a2a008217 found that well-formed JSON can still fail inside Google SDK verification before signature checking. The SDK assumes exp and iat can be unboxed and aud is a string or list. The follow-up rejects absent time claims and incorrectly shaped audience claims before verification. A regression test exercises these inputs using the real SDK, and the existing tests confirm verification is still required for otherwise valid claim shapes. The full local non-database suite now passes **495 tests** on Java 17. PostgreSQL, Redis, the site checkout blocker, and the legacy Google identity decision remain open.

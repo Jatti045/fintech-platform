@@ -5,6 +5,7 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -24,10 +25,15 @@ public class GoogleIdentityVerifier {
     } catch (IllegalArgumentException | IOException malformed) {
       return Optional.empty();
     }
-    if (!verifier.verify(token)) {
+    var payload = token.getPayload();
+    var audience = payload.getAudience();
+    // The SDK assumes valid claim types and unboxes the time claims during verification.
+    if (payload.getExpirationTimeSeconds() == null
+        || payload.getIssuedAtTimeSeconds() == null
+        || !(audience instanceof String || audience instanceof List<?>)
+        || !verifier.verify(token)) {
       return Optional.empty();
     }
-    var payload = token.getPayload();
     if (!Boolean.TRUE.equals(payload.getEmailVerified())
         || payload.getEmail() == null
         || payload.getEmail().isBlank()
