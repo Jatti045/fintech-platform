@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
@@ -57,7 +58,10 @@ public class CacheConfig implements CachingConfigurer {
             .computePrefixWith(name -> name + "::")
             .disableCachingNullValues();
 
-    return RedisCacheManager.builder(connectionFactory)
+    // Await Redis eviction in the existing after-commit callback.
+    var writer =
+        RedisCacheWriter.create(connectionFactory, configurer -> configurer.immediateWrites());
+    return RedisCacheManager.builder(writer)
         .disableCreateOnMissingCache()
         .withCacheConfiguration(
             FINANCIAL_SUMMARY_CACHE,

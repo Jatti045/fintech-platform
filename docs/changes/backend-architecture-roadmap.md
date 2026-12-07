@@ -303,3 +303,15 @@ whose ID differs from the requested ID and caps the local key-cache
 lifetime at the provider's declared expiration. Signed fixtures verify
 both checks. Local Java 17 verification passed 508 tests. Miss
 concurrency and the provider-facing outage response remain open.
+
+### C1 observable Redis eviction
+
+Hosted run 47884113139 reproduced a stale cache key immediately after a
+successful mutation. Spring Data Redis 4 can complete default cache
+eviction asynchronously with Lettuce. The cache manager now uses immediate
+writes so the existing after-commit callback waits for eviction or the
+configured Redis error/timeout. Cache operations still fail open. Puts
+also use synchronous acknowledgment and can incur the Redis command
+timeout; the outage fixtures cover the fallback. A reader already holding
+an older PostgreSQL snapshot can still repopulate the cache. That separate
+freshness guarantee remains open.
