@@ -102,3 +102,31 @@ production credentials or provider calls. The PR job has no deploy step.
 - Shell syntax and whitespace checks passed locally. Local image execution
   was blocked by the unavailable Docker daemon; starting OrbStack from the
   sandbox failed with a permission error. Run the new job on the pushed SHA.
+
+### Implemented slices and revised verification
+
+- **G1:** The first hosted image run (47751116112 was baseline CI; the first
+  image job was 146725287526 on run 47846991410) reached the app and exposed
+  its default validation-only migration mode. The lane now uses the app's
+  explicit migration opt-in on disposable fresh and upgrade databases, then
+  probes startup in validation-only mode. It also probes the restored base
+  in validation-only mode. The Fly configuration and deployed runtime
+  settings are outside this rehearsal.
+- **G2:** The public probe retains its existing response status and success
+  flag on database failure and omits the exception reason. Lease and cursor
+  milestones omit coordination identifiers. Commit logging still runs after
+  the database commit. Recovery delivery retains a failure class without
+  logging recipients, message bodies, or provider exception messages.
+  Remaining work includes provider error mapping, webhook retention, bounded
+  readiness and queue alerting.
+- **H1:** Transactions now sort by date descending, then ID descending,
+  with the same owner-scoped offset pagination. The integration fixture
+  covers two tied dates on separate pages and another owner's matching date.
+  Offsets may move when writes occur between requests. The existing preview
+  index uses an ascending ID tie-break, so an owner-scoped query-plan check
+  remains open. Wire-period and constructor work also remains open.
+- Final local Java 17 offline non-database suite passed 498 tests including
+  architecture gates and the public probe and mail-redaction cases. The
+  sandbox refused PostgreSQL shared memory during disposable cluster
+  initialization, so real database, Redis and pagination verification rely
+  on the hosted backend lane. No wire fields or migrations changed.
