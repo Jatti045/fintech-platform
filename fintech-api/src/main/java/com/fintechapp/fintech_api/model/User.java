@@ -1,12 +1,8 @@
 package com.fintechapp.fintech_api.model;
 
-import com.fintechapp.fintech_api.shared.domain.CurrencyCode;
-import com.fintechapp.fintech_api.useraccount.domain.EmailAddress;
-import com.fintechapp.fintech_api.useraccount.domain.InsightsDisclosure;
 import com.fintechapp.fintech_api.useraccount.domain.ProfileImage;
 import jakarta.persistence.*;
 import java.time.Instant;
-import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -83,67 +79,90 @@ public class User {
   private Instant updatedAt;
 
   public static User registerWithPassword(String email, String username, String passwordHash) {
+    var registration =
+        com.fintechapp.fintech_api.useraccount.domain.User.passwordRegistration(
+            email, username, passwordHash);
     return new User(
-        new EmailAddress(email).value(),
-        username,
+        registration.email(),
+        registration.username(),
         AuthProvider.EMAIL,
-        requireText(passwordHash, "Password hash"));
+        registration.passwordHash());
   }
 
   public static User registerWithGoogle(String email, String username) {
-    return new User(email, username, AuthProvider.GOOGLE, null);
+    var registration =
+        com.fintechapp.fintech_api.useraccount.domain.User.googleRegistration(email, username);
+    return new User(registration.email(), registration.username(), AuthProvider.GOOGLE, null);
   }
 
   private User(String email, String username, AuthProvider provider, String passwordHash) {
-    this.email = requireText(email, "Email");
-    this.username = requireText(username, "Username");
+    this.email = email;
+    this.username = username;
     this.authProvider = provider;
     this.password = passwordHash;
   }
 
-  private static String requireText(String value, String field) {
-    if (value == null || value.isBlank()) {
-      throw new IllegalArgumentException(field + " is required.");
-    }
-    return value;
-  }
-
   public void replaceProfileImage(ProfileImage image) {
-    profilePic = image.url();
-    profilePicPublicId = image.assetId();
+    var account = toDomain();
+    account.replaceProfileImage(image);
+    applyProfileImage(account);
   }
 
   public void removeProfileImage() {
-    profilePic = null;
-    profilePicPublicId = null;
+    var account = toDomain();
+    account.removeProfileImage();
+    applyProfileImage(account);
   }
 
   /** The caller checks financial eligibility while holding the account lock. */
   public void changeBaseCurrency(String currency) {
-    this.currency = new CurrencyCode(currency).value();
+    var account = toDomain();
+    account.changeBaseCurrency(currency);
+    this.currency = account.currency();
   }
 
   public void completeSetup() {
-    setupComplete = true;
+    var account = toDomain();
+    account.completeSetup();
+    setupComplete = account.setupComplete();
   }
 
   public void grantInsightsConsent(String disclosureVersion, Instant updatedAt) {
-    if (!InsightsDisclosure.isCurrent(disclosureVersion)) {
-      throw new IllegalArgumentException("Please review the current AI privacy disclosure.");
-    }
-    Objects.requireNonNull(updatedAt);
-    aiProcessingEnabled = true;
-    aiConsentVersion = disclosureVersion;
-    aiConsentUpdatedAt = updatedAt;
+    var account = toDomain();
+    account.grantInsightsConsent(disclosureVersion, updatedAt);
+    applyConsent(account);
   }
 
   public void withdrawInsightsConsent(Instant updatedAt) {
-    Objects.requireNonNull(updatedAt);
-    aiProcessingEnabled = false;
-    aiConsentUpdatedAt = updatedAt;
+    var account = toDomain();
+    account.withdrawInsightsConsent(updatedAt);
+    applyConsent(account);
   }
 
   public boolean permitsInsights() {
-    return aiProcessingEnabled && InsightsDisclosure.isCurrent(aiConsentVersion);
+    return toDomain().permitsInsights();
+  }
+
+  private com.fintechapp.fintech_api.useraccount.domain.User toDomain() {
+    return com.fintechapp.fintech_api.useraccount.domain.User.restore(
+        id,
+        profilePic,
+        profilePicPublicId,
+        currency,
+        setupComplete,
+        aiProcessingEnabled,
+        aiConsentVersion,
+        aiConsentUpdatedAt);
+  }
+
+  private void applyProfileImage(com.fintechapp.fintech_api.useraccount.domain.User account) {
+    profilePic = account.profileImageUrl();
+    profilePicPublicId = account.profileImageAssetId();
+  }
+
+  private void applyConsent(com.fintechapp.fintech_api.useraccount.domain.User account) {
+    aiProcessingEnabled = account.insightsEnabled();
+    aiConsentVersion = account.disclosureVersion();
+    aiConsentUpdatedAt = account.consentUpdatedAt();
   }
 }

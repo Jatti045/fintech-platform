@@ -12,3 +12,5 @@ buddy	partial	Increment 9
 banking	partial	Increment 10
 profilepicture	partial	Increment 11
 useraccount	partial	Increment 11
+budgeting	partial	Increment 12
+ledger	partial	Increment 12

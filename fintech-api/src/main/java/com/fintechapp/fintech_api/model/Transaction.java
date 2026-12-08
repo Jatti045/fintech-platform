@@ -1,5 +1,6 @@
 package com.fintechapp.fintech_api.model;
 
+import com.fintechapp.fintech_api.ledger.domain.TransactionAmount;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -57,7 +58,7 @@ public class Transaction {
   private double amount;
 
   public boolean isExpenseCredit() {
-    return type == TransactionType.EXPENSE && amount < 0;
+    return new TransactionAmount(amount, type == TransactionType.EXPENSE).isExpenseCredit();
   }
 
   @Column(name = "base_currency")

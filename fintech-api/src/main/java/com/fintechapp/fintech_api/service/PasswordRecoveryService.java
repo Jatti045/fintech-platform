@@ -2,11 +2,9 @@ package com.fintechapp.fintech_api.service;
 
 import com.fintechapp.fintech_api.dto.auth.ResetPasswordRequest;
 import com.fintechapp.fintech_api.dto.common.ApiMessageResponse;
-import com.fintechapp.fintech_api.model.AuthProvider;
-import com.fintechapp.fintech_api.model.PasswordResetToken;
-import com.fintechapp.fintech_api.repository.PasswordResetTokenRepository;
-import com.fintechapp.fintech_api.repository.UserRepository;
+import com.fintechapp.fintech_api.useraccount.application.ports.PasswordRecoveryAccounts;
 import com.fintechapp.fintech_api.useraccount.domain.NewPasswordPolicy;
+import com.fintechapp.fintech_api.useraccount.domain.RecoveryChallenge;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Locale;
@@ -27,28 +25,25 @@ import org.springframework.web.server.ResponseStatusException;
 /** Challenge state is serialized on the account row, including first issuance. */
 @Service
 public class PasswordRecoveryService {
-  public static final int MAX_FAILED_ATTEMPTS = 5;
-  public static final int RESEND_COOLDOWN_SECONDS = 60;
+  public static final int MAX_FAILED_ATTEMPTS = RecoveryChallenge.MAX_FAILED_ATTEMPTS;
+  public static final int RESEND_COOLDOWN_SECONDS = RecoveryChallenge.RESEND_COOLDOWN_SECONDS;
   public static final ApiMessageResponse REQUEST_RESPONSE =
       new ApiMessageResponse(
           true, "If an eligible account exists, a reset code will be sent to its email.");
   private static final Logger logger = LoggerFactory.getLogger(PasswordRecoveryService.class);
   private static final SecureRandom RANDOM = new SecureRandom();
-  private final UserRepository users;
-  private final PasswordResetTokenRepository tokens;
+  private final PasswordRecoveryAccounts accounts;
   private final PasswordEncoder encoder;
   private final EmailService email;
   private final TaskExecutor emailExecutor;
   private final String dummyHash;
 
   public PasswordRecoveryService(
-      UserRepository users,
-      PasswordResetTokenRepository tokens,
+      PasswordRecoveryAccounts accounts,
       PasswordEncoder encoder,
       EmailService email,
       @Qualifier("recoveryEmailExecutor") TaskExecutor emailExecutor) {
-    this.users = users;
-    this.tokens = tokens;
+    this.accounts = accounts;
     this.encoder = encoder;
     this.email = email;
     this.emailExecutor = emailExecutor;
@@ -60,19 +55,11 @@ public class PasswordRecoveryService {
     // Equal hashing work for eligible, absent, and provider-only accounts.
     String otp = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
     String hash = encoder.encode(otp);
-    var user = users.findByEmailForUpdate(normalizedEmail).orElse(null);
-    if (user == null || user.getAuthProvider() != AuthProvider.EMAIL) return;
-    var previous = tokens.findFirstByUser_IdOrderByCreatedAtDesc(user.getId()).orElse(null);
-    if (previous != null
-        && previous.getCreatedAt().plusSeconds(RESEND_COOLDOWN_SECONDS).isAfter(Instant.now()))
-      return;
-    tokens.deleteByUser_Id(user.getId());
-    tokens.flush();
-    PasswordResetToken token = new PasswordResetToken();
-    token.setUser(user);
-    token.setToken(hash);
-    token.setExpiresAt(Instant.now().plusSeconds(900));
-    tokens.save(token);
+    var account = accounts.lockEligible(normalizedEmail).orElse(null);
+    if (account == null) return;
+    var previous = account.latestChallenge().orElse(null);
+    if (previous != null && previous.state().isInResendCooldown(Instant.now())) return;
+    account.replaceChallenge(hash, Instant.now().plusSeconds(900));
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
@@ -94,21 +81,13 @@ public class PasswordRecoveryService {
   // Client errors MUST commit attempt increments; unexpected failures roll back.
   @Transactional(noRollbackFor = ResponseStatusException.class)
   public ApiMessageResponse verify(String normalizedEmail, ResetPasswordRequest request) {
-    var user = users.findByEmailForUpdate(normalizedEmail).orElse(null);
-    var token =
-        user == null || user.getAuthProvider() != AuthProvider.EMAIL
-            ? null
-            : tokens.findFirstByUser_IdOrderByCreatedAtDesc(user.getId()).orElse(null);
-    boolean usable =
-        token != null
-            && token.getExpiresAt().isAfter(Instant.now())
-            && token.getFailedAttempts() < MAX_FAILED_ATTEMPTS;
-    boolean matches = encoder.matches(request.otp(), usable ? token.getToken() : dummyHash);
+    var account = accounts.lockEligible(normalizedEmail).orElse(null);
+    var token = account == null ? null : account.latestChallenge().orElse(null);
+    boolean usable = token != null && token.state().mayVerify(Instant.now());
+    boolean matches = encoder.matches(request.otp(), usable ? token.codeHash() : dummyHash);
     if (!usable) throw invalidCode();
     if (!matches) {
-      token.setFailedAttempts(token.getFailedAttempts() + 1);
-      if (token.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) token.setExpiresAt(Instant.now());
-      tokens.save(token);
+      account.recordFailure(token, token.state().failedAt(Instant.now()));
       throw invalidCode();
     }
     if (request.isVerifyOnly()) return new ApiMessageResponse(true, "Code verified.");
@@ -122,8 +101,7 @@ public class PasswordRecoveryService {
     if (!request.newPassword().equals(request.confirmPassword())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Passwords do not match.");
     }
-    users.replacePasswordAndRevokeSessions(user.getId(), encoder.encode(request.newPassword()));
-    tokens.deleteByUser_Id(user.getId());
+    account.resetPasswordAndConsume(encoder.encode(request.newPassword()));
     return new ApiMessageResponse(true, "Password reset successful.");
   }
 

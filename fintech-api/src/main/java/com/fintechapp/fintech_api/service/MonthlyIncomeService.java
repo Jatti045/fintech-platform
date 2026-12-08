@@ -1,9 +1,8 @@
 package com.fintechapp.fintech_api.service;
 
+import com.fintechapp.fintech_api.incomeprofile.application.ports.MonthlyIncomeStore;
+import com.fintechapp.fintech_api.incomeprofile.domain.IncomeMonth;
 import com.fintechapp.fintech_api.model.User;
-import com.fintechapp.fintech_api.model.UserMonthlyIncome;
-import com.fintechapp.fintech_api.repository.UserMonthlyIncomeRepository;
-import com.fintechapp.fintech_api.repository.UserRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -15,24 +14,15 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class MonthlyIncomeService {
 
-  private final UserMonthlyIncomeRepository userMonthlyIncomeRepository;
+  private final MonthlyIncomeStore store;
 
-  private final UserRepository userRepository;
-
-  public MonthlyIncomeService(
-      UserMonthlyIncomeRepository userMonthlyIncomeRepository, UserRepository userRepository) {
-    this.userMonthlyIncomeRepository = userMonthlyIncomeRepository;
-    this.userRepository = userRepository;
+  public MonthlyIncomeService(MonthlyIncomeStore store) {
+    this.store = store;
   }
 
   @Transactional(readOnly = true)
   public double resolveForMonth(User user, int year, int month) {
-    Instant targetMonthStart = monthStart(year, month);
-    return userMonthlyIncomeRepository
-        .findTopByUser_IdAndMonthStartLessThanEqualOrderByMonthStartDesc(
-            user.getId(), targetMonthStart)
-        .map(UserMonthlyIncome::getIncome)
-        .orElse(0d);
+    return store.resolveForMonth(user.getId(), monthStart(year, month));
   }
 
   @Transactional(readOnly = true)
@@ -46,42 +36,24 @@ public class MonthlyIncomeService {
     if (!Double.isFinite(income)) {
       throw new IllegalArgumentException("Monthly income must be finite.");
     }
-    Instant targetMonthStart = monthStart(year, month);
-    // Serialize every income write with currency changes, including direct callers.
-    User lockedUser =
-        userRepository
-            .findByIdForUpdate(user.getId())
-            .orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found."));
-
-    UserMonthlyIncome monthlyIncome =
-        userMonthlyIncomeRepository
-            .findByUser_IdAndMonthStart(user.getId(), targetMonthStart)
-            .orElseGet(() -> {
-              UserMonthlyIncome created = new UserMonthlyIncome();
-              created.setUser(lockedUser);
-              created.setMonthStart(targetMonthStart);
-              return created;
-            });
-
-    monthlyIncome.setIncome(income);
-    userMonthlyIncomeRepository.save(monthlyIncome);
+    store.upsertForMonth(user.getId(), monthStart(year, month), income);
   }
 
   @Transactional(readOnly = true)
   public boolean existsForUser(String userId) {
-    return userMonthlyIncomeRepository.existsByUser_Id(userId);
+    return store.existsForUser(userId);
   }
 
   @Transactional
   public void deleteByUserId(String userId) {
-    userMonthlyIncomeRepository.deleteByUser_Id(userId);
+    store.deleteByUserId(userId);
   }
 
   public Instant monthStart(int year, int month) {
-    if (month < 0 || month > 11 || year <= 0) {
+    try {
+      return new IncomeMonth(year, month).start();
+    } catch (IncomeMonth.InvalidPeriod invalid) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid month/year value");
     }
-    return LocalDate.of(year, month + 1, 1).atStartOfDay().toInstant(ZoneOffset.UTC);
   }
 }
