@@ -167,7 +167,7 @@ describe("RootLayout & AppRoutes Production Authentication and Routing", () => {
     expect(lastScreenProps("(auth)")).toBeDefined();
     expect(lastScreenProps("(tabs)")?.redirect).toBe(true);
     expect(lastScreenProps("(auth)")?.redirect).toBe(false);
-    expect(lastScreenProps("dock-preview")?.redirect).toBe(true);
+    expect(lastScreenProps("dock-preview")).toBeUndefined();
 
     act(() => tree.unmount());
   });
@@ -348,7 +348,7 @@ describe("RootLayout & AppRoutes Production Authentication and Routing", () => {
     });
 
     expect(lastScreenProps("(tabs)")?.redirect).toBe(true);
-    expect(lastScreenProps("dock-preview")?.redirect).toBe(true);
+    expect(lastScreenProps("dock-preview")).toBeUndefined();
     expect(lastScreenProps("(auth)")?.redirect).toBe(true);
     expect(lastScreenProps("account-setup")?.redirect).toBe(false);
 
