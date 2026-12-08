@@ -68,7 +68,11 @@ export function writeEncryptedCache(owner: string, entry: string, value: unknown
   });
 }
 
-export function readEncryptedCache<T>(owner: string, entry: string): Promise<T | null> {
+export function readEncryptedCache<T>(
+  owner: string,
+  entry: string,
+  options?: { propagateStorageErrors?: boolean },
+): Promise<T | null> {
   return serialize(async () => {
     try {
       await migrateLegacyFinancialCache();
@@ -89,7 +93,10 @@ export function readEncryptedCache<T>(owner: string, entry: string): Promise<T |
         await AsyncStorage.removeItem(name);
         return null;
       } finally { key.fill(0); }
-    } catch { return null; }
+    } catch (error) {
+      if (options?.propagateStorageErrors) throw error;
+      return null;
+    }
   });
 }
 

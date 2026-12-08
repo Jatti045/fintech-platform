@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useAppDispatch, useCalendar, useUser } from "@/hooks/useRedux";
 import { setMonthYear } from "@/store/slices/calendarSlice";
 import {
@@ -13,10 +13,7 @@ import { PAGINATION_LIMIT } from "@/constants/appConfig";
 import type { CalendarState } from "@/types/calendar/types";
 import type { ITransaction } from "@/types/transaction/types";
 import type { IRecurringPayment } from "@/types/recurring/types";
-import {
-  loadDismissedSeries,
-  dismissSeries,
-} from "@/utils/recurring/dismissedSeries";
+import { useDismissedBills } from "@/hooks/home/useDismissedBills";
 
 /**
  * Stable empty-array fallback.
@@ -72,29 +69,12 @@ export const useHomeScreen = () => {
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const recurringQuery = useGetRecurringPaymentsQuery({ today: todayKey });
 
-  const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    loadDismissedSeries().then((keys) => {
-      if (!cancelled) setDismissedKeys(keys);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  /** Dismisses a series locally (persisted) so it stops appearing. */
-  const handleDismissBill = useCallback((seriesKey: string) => {
-    setDismissedKeys((prev) =>
-      prev.includes(seriesKey) ? prev : [...prev, seriesKey],
-    );
-    void dismissSeries(seriesKey);
-  }, []);
+  const { dismissedKeys, handleDismissBill } = useDismissedBills(user?.id);
 
   const upcomingBills: IRecurringPayment[] = useMemo(() => {
-    const all = recurringQuery.data?.recurringPayments ?? [];
+    const all = recurringQuery.currentData?.recurringPayments ?? [];
     return all.filter((b) => !dismissedKeys.includes(b.seriesKey)).slice(0, 5);
-  }, [recurringQuery.data, dismissedKeys]);
+  }, [recurringQuery.currentData, dismissedKeys]);
 
   const due = new Date(upcomingBills[0]?.nextExpectedDate ?? "");
   const dueDay = Date.UTC(
