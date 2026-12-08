@@ -28,4 +28,4 @@ AC-1: Repository and filesystem searches confirm the preview route files, compon
 
 ## Independent review and disposition
 
-Pending.
+Independently reviewed against issue #46, this change record, the complete diff, and the PR head `9a3a8aa8e49b67bfb21334e50e56d36791576c9d`. No correctness, architecture, or regression findings remain. The obsolete preview route files and registration are removed while production tab routing and guards remain. Disposition: merge-ready, subject to current-candidate required checks.
