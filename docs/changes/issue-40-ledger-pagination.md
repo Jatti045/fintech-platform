@@ -32,4 +32,9 @@ The optional request parameter preserves older clients. Deploy the server before
 
 ## Independent review and disposition
 
-Pending.
+Reviewed issue #40, this record, the full diff and CI at implementation head `6c4d21759affc1037602e6f06fd5b0b24d9de041`. CI passed, including the added PostgreSQL integration test. The PR is **blocked** by two findings:
+
+1. **P2 — Offline ledger cache scope leak.** `client/store/api/cachePersistence.ts` treats a first page as unfiltered without checking `arg.ledgerKind`. A first page filtered to income or transfers can be saved as the unfiltered snapshot and hydrated for the default ledger query. Add the missing scope check and regression tests for each ledger kind.
+2. **Architecture — Adapter depends on legacy service.** `TransactionLedgerReader` imports `TransactionService` to map query results. This makes the driven query adapter depend on a mixed legacy service. Move the mapping to an inward-owned, framework-free component or otherwise remove the adapter-to-service dependency.
+
+Disposition: do not merge until both findings are addressed, the updated diff is independently reviewed, and CI passes on that revision.
