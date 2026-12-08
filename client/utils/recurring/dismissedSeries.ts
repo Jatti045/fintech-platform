@@ -9,7 +9,9 @@ export interface DismissalScope {
 }
 
 async function readKeys(userId: string): Promise<string[]> {
-  const saved = await readEncryptedCache<unknown>(userId, STORAGE_KEY);
+  const saved = await readEncryptedCache<unknown>(userId, STORAGE_KEY, {
+    propagateStorageErrors: true,
+  });
   return Array.isArray(saved) ? saved.filter((key) => typeof key === "string") : [];
 }
 

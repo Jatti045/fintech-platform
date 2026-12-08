@@ -57,3 +57,14 @@ it("prevents a dismissal queued during account switch from writing under either 
   await dismissSeries(newOwner, "rent");
   expect(await loadDismissedSeries(newOwner)).toEqual(["rent"]);
 });
+
+
+it("keeps existing dismissals when a new dismissal cannot read local storage", async () => {
+  const owner = await signIn("first");
+  await dismissSeries(owner, "internet");
+  jest.mocked(AsyncStorage.getItem).mockRejectedValueOnce(new Error("Storage unavailable"));
+
+  await dismissSeries(owner, "rent");
+
+  expect(await loadDismissedSeries(owner)).toEqual(["internet"]);
+});
