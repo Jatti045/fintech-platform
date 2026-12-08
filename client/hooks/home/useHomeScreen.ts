@@ -3,27 +3,30 @@ import { useAppDispatch, useCalendar, useUser } from "@/hooks/useRedux";
 import { setMonthYear } from "@/store/slices/calendarSlice";
 import {
   defaultTransactionArgs,
+  useGetBudgetsQuery,
   useGetRecurringPaymentsQuery,
   useGetTransactionsQuery,
 } from "@/store/api/apiSlice";
 import { useFinancialReport } from "@/hooks/reporting/useFinancialReport";
 import { useRefresh } from "@/hooks/useRefresh";
 import { useTransactionDisplayAmounts } from "@/hooks/transaction/useTransactionDisplayAmounts";
+import { useBudgetDisplayAmounts } from "@/hooks/budget/useBudgetDisplayAmounts";
 import { PAGINATION_LIMIT } from "@/constants/appConfig";
 import type { CalendarState } from "@/types/calendar/types";
+import type { IBudget } from "@/types/budget/types";
 import type { ITransaction } from "@/types/transaction/types";
-import type { IRecurringPayment } from "@/types/recurring/types";
 import { useDismissedBills } from "@/hooks/home/useDismissedBills";
 
 /**
- * Stable empty-array fallback.
+ * Stable empty-array fallbacks.
  *
- * The display-amount hook runs `setState` from effects keyed on this input,
- * so the fallback MUST be referentially stable — an inline `?? []` creates a
+ * The display-amount hooks run `setState` from effects keyed on these inputs,
+ * so the fallbacks MUST be referentially stable — an inline `?? []` creates a
  * new array every render and, while RTK Query data is pending, produces an
  * infinite effect/render loop (the old slices had stable initial states).
  */
 const NO_TRANSACTIONS: ITransaction[] = [];
+const NO_BUDGETS: IBudget[] = [];
 
 /**
  * Cohesive orchestration hook for the Home tab.
@@ -31,7 +34,7 @@ const NO_TRANSACTIONS: ITransaction[] = [];
  * Owns everything the screen needs that is neither global Redux state nor
  * pure presentation:
  *
- *  - month-scoped RTK Query subscriptions (transactions, report, upcoming bills).
+ *  - month-scoped RTK Query subscriptions (transactions, budgets, summary).
  *    Subscribing is the only fetch mechanism — requests are deduped across
  *    all screens viewing the same month, and cache entries are keyed per
  *    month so navigation can never mix months.
@@ -39,7 +42,7 @@ const NO_TRANSACTIONS: ITransaction[] = [];
  *  - month metadata + calendar navigation handlers
  *
  * Contains no JSX. Global data stays in Redux; display transforms stay in
- * `useTransactionDisplayAmounts`.
+ * `useTransactionDisplayAmounts` / `useBudgetDisplayAmounts`.
  */
 export const useHomeScreen = () => {
   const dispatch = useAppDispatch();
@@ -51,6 +54,10 @@ export const useHomeScreen = () => {
     ...defaultTransactionArgs(calendar.month, calendar.year),
     limit: PAGINATION_LIMIT,
   });
+  const budgetsQuery = useGetBudgetsQuery({
+    currentMonth: calendar.month,
+    currentYear: calendar.year,
+  });
   const financialSummaryQuery = useFinancialReport(
     calendar.month,
     calendar.year,
@@ -58,6 +65,7 @@ export const useHomeScreen = () => {
 
   const transactions =
     transactionsQuery.currentData?.transaction ?? NO_TRANSACTIONS;
+  const budgets = budgetsQuery.currentData ?? NO_BUDGETS;
   const financialSummary = financialSummaryQuery.report?.summary ?? null;
 
   // ── Upcoming Bills ─────────────────────────────────────────────────────
@@ -69,12 +77,20 @@ export const useHomeScreen = () => {
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const recurringQuery = useGetRecurringPaymentsQuery({ today: todayKey });
 
-  const { dismissedKeys, handleDismissBill } = useDismissedBills(user?.id);
+  const { dismissedKeys, latestChange, handleDismissBill, handleRestoreBill } =
+    useDismissedBills(user?.id);
 
-  const upcomingBills: IRecurringPayment[] = useMemo(() => {
+  const { upcomingBills, hiddenBills, latestBillChange } = useMemo(() => {
     const all = recurringQuery.currentData?.recurringPayments ?? [];
-    return all.filter((b) => !dismissedKeys.includes(b.seriesKey)).slice(0, 5);
-  }, [recurringQuery.currentData, dismissedKeys]);
+    const names = new Map(all.map((bill) => [bill.seriesKey, bill.name]));
+    const hidden = new Set(dismissedKeys);
+    const billName = (key: string) => names.get(key) ?? key;
+    return {
+      upcomingBills: all.filter((bill) => !hidden.has(bill.seriesKey)).slice(0, 5),
+      hiddenBills: dismissedKeys.map((key) => ({ key, name: billName(key) })),
+      latestBillChange: latestChange && { ...latestChange, name: billName(latestChange.key) },
+    };
+  }, [recurringQuery.currentData, dismissedKeys, latestChange]);
 
   const due = new Date(upcomingBills[0]?.nextExpectedDate ?? "");
   const dueDay = Date.UTC(
@@ -88,11 +104,17 @@ export const useHomeScreen = () => {
     transactions,
     activeCurrency,
   );
+  const { displayBudgets } = useBudgetDisplayAmounts(
+    budgets,
+    transactions,
+    activeCurrency,
+  );
 
   // ── Pull-to-refresh: force a network revalidation of all three sources ─
   const { refreshing, onRefresh } = useRefresh(() =>
     Promise.all([
       transactionsQuery.refetch(),
+      budgetsQuery.refetch(),
       financialSummaryQuery.refetch(),
       recurringQuery.refetch(),
     ]),
@@ -127,6 +149,7 @@ export const useHomeScreen = () => {
     },
     transactions,
     displayTransactions,
+    displayBudgets,
     activeCurrency,
     monthlyIncome: Number(financialSummary?.monthlyIncome || 0),
     // The API guarantees that all summary fields are already denominated in
@@ -140,6 +163,9 @@ export const useHomeScreen = () => {
     upcomingBills,
     nextBillSoon,
     handleDismissBill,
+    hiddenBills,
+    latestBillChange,
+    handleRestoreBill,
     refreshing,
     onRefresh,
     handleMonthChange,
