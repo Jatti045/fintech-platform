@@ -6,12 +6,14 @@ import { useTheme } from "@/hooks/useRedux";
 import { View } from "react-native";
 import { useNotificationOnboarding } from "@/hooks/useNotificationOnboarding";
 import NotificationOnboardingModal from "@/components/onboarding/NotificationOnboardingModal";
+import { useBankStatusPolling } from "@/hooks/plaid/useBankStatusPolling";
 import PlaidStatusBanner from "@/components/plaid/PlaidStatusBanner";
 import { isBuddyTabEnabled } from "@/features/buddy/config";
 import AppearanceRipple from "@/components/profile/AppearanceRipple";
 import BuddySessionProvider from "@/features/buddy/BuddySession";
 
 export default function TabsLayout() {
+  useBankStatusPolling();
   const { THEME } = useTheme();
   const notificationOnboarding = useNotificationOnboarding();
 
