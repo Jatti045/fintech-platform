@@ -27,4 +27,6 @@ AC-1 and AC-2 are covered in the Home route and card tests. They exercise Undo, 
 
 ## Independent review and disposition
 
-Independently reviewed against issue #56, this change record, the complete rebased diff, and head `20d128e9cab064e7d3db75b31b608ea2a8b19042`. The PR contains only its own 11 changed files after the #64 squash merge. No merge-blocking correctness, architecture, or regression findings remain. The rebase preserves the #64 owner-scoped serialized storage boundary. Disposition: merge-ready, subject to required checks on the updated head.
+The original stacked implementation was independently reviewed against issue #56 and its complete diff. After #64 was squash-merged, the restore-only changes were replayed onto main. The resulting diff contains only #56's 11 files; it does not reintroduce #42 changes.
+
+**Blocked on rebased head `5da083e04fd556d4613fb3fc223cf4986f5c26b7`:** `client/hooks/home/useHomeScreen.ts` reintroduces `useGetBudgetsQuery` and `useBudgetDisplayAmounts`, restoring the redundant budget-collection request removed by #63. Current CI run `48094088270` reports Client verification failed: 4 assertions in `__tests__/home/useHomeScreen.test.tsx` expect that request not to occur. Backend verification, backend release-image rehearsal, and change-record checks passed. Do not merge until the regression is resolved and the required checks pass on the updated head.
