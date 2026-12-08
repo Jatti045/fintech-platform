@@ -1,0 +1,30 @@
+# Prevent lost recurring-bill dismissals
+
+Issue or originating request: #42
+Type: fix
+
+## Requirements
+
+Prevent overlapping dismissals and delayed hydration from losing keys. Prevent stale session activity from modifying another owner’s state.
+
+## Acceptance criteria
+
+- AC-1: Two rapid dismissals are both visible after reload and survive the storage boundary.
+- AC-2: Delayed hydration preserves optimistic dismissals.
+- AC-3: A stale owner or generation cannot persist or display another owner’s keys.
+
+## Design and implementation
+
+Detailed architecture review. The baseline used an independent read and save, each resolving its own session, and hydration replaced optimistic keys. Bind operations to the owner and generation captured by Home, and run the whole read/modify/write through the existing serialized session boundary. Merge hydration with owner-scoped optimistic dismissals. Retain the encrypted cache key and session cleanup policy. Baseline is GitHub main b5087e5.
+
+## Verification
+
+AC-1 and AC-3 exercise encrypted storage across concurrent dismissals, a new read and a queued account switch. AC-2 and AC-3 use controlled hydration and React renders to exercise optimistic merges and stale callbacks. Dismissals persist across app restart within the existing session. Explicit logout and account switches retain the app’s existing encrypted cache clearing policy.
+
+- `./node_modules/.bin/tsc --noEmit --project tsconfig.json` passed.
+- `CI=1 npm run lint` passed.
+- `CI=1 npm test -- --runInBand --watchman=false` passed (68 suites, 656 tests).
+
+## Independent review and disposition
+
+Pending.

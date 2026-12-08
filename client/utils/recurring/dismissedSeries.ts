@@ -1,43 +1,46 @@
-// ─── Dismissed Recurring Series ─────────────────────────────────────────────
-// Client-persisted list of recurring-payment series keys the user dismissed.
-//
-// Why client-side persistence is sufficient: detection is stateless (computed
-// fresh on every read), so a dismissal only needs to survive across app
-// restarts on THIS device — there is no server-side series record to keep in
-// sync, and no schema change is warranted for v1. Keys are stable normalized
-// merchant names from the backend.
-
 import { readEncryptedCache, writeEncryptedCache } from "@/utils/encryptedStorage";
 import { getSessionIdentity, withSessionGeneration } from "@/utils/session";
 
 const STORAGE_KEY = "dismissedRecurringSeries";
 
-export async function loadDismissedSeries(): Promise<string[]> {
+export interface DismissalScope {
+  userId: string;
+  generation: number;
+}
+
+async function readKeys(userId: string): Promise<string[]> {
+  const saved = await readEncryptedCache<unknown>(userId, STORAGE_KEY);
+  return Array.isArray(saved) ? saved.filter((key) => typeof key === "string") : [];
+}
+
+async function withDismissalScope<T>(
+  scope: DismissalScope,
+  operation: (userId: string) => Promise<T>,
+): Promise<T | undefined> {
+  const identity = await getSessionIdentity();
+  if (identity?.userId !== scope.userId || identity.generation !== scope.generation) {
+    return undefined;
+  }
+  return withSessionGeneration(scope.generation, () => operation(scope.userId));
+}
+
+export async function loadDismissedSeries(scope: DismissalScope): Promise<string[]> {
   try {
-    const identity = await getSessionIdentity();
-    if (!identity?.userId) return [];
-    const parsed = await readEncryptedCache(identity.userId, STORAGE_KEY);
-    return Array.isArray(parsed) ? parsed.filter((k) => typeof k === "string") : [];
+    return (await withDismissalScope(scope, readKeys)) ?? [];
   } catch {
     return [];
   }
 }
 
-export async function saveDismissedSeries(keys: string[]): Promise<void> {
+export async function dismissSeries(scope: DismissalScope, key: string): Promise<void> {
   try {
-    const identity = await getSessionIdentity();
-    if (!identity?.userId) return;
-    await withSessionGeneration(identity.generation, () => writeEncryptedCache(identity.userId!, STORAGE_KEY, keys));
+    await withDismissalScope(scope, async (userId) => {
+      const keys = await readKeys(userId);
+      if (!keys.includes(key)) {
+        await writeEncryptedCache(userId, STORAGE_KEY, [...keys, key]);
+      }
+    });
   } catch {
-    // Persistence is best-effort; a failed write costs one re-shown card.
+    // Keep the dismissal for this view when local persistence is unavailable.
   }
-}
-
-export async function dismissSeries(key: string): Promise<string[]> {
-  const current = await loadDismissedSeries();
-  if (!current.includes(key)) {
-    current.push(key);
-    await saveDismissedSeries(current);
-  }
-  return current;
 }
