@@ -1,5 +1,7 @@
 package com.fintechapp.fintech_api.service;
 
+import com.fintechapp.fintech_api.budgeting.domain.BudgetLimit;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -215,7 +217,7 @@ public class BudgetService {
             if (!Double.isFinite(request.limit()) || request.limit() < 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Limit must be a non-negative number");
             }
-            if (request.limit() < existing.getSpent()) {
+            if (new BudgetLimit(request.limit()).isBelowRecordedSpending(existing.getSpent())) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Limit cannot be less than current spent amount. Adjust transactions before reducing the limit.");
