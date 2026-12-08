@@ -3,17 +3,14 @@ import { useAppDispatch, useCalendar, useUser } from "@/hooks/useRedux";
 import { setMonthYear } from "@/store/slices/calendarSlice";
 import {
   defaultTransactionArgs,
-  useGetBudgetsQuery,
   useGetRecurringPaymentsQuery,
   useGetTransactionsQuery,
 } from "@/store/api/apiSlice";
 import { useFinancialReport } from "@/hooks/reporting/useFinancialReport";
 import { useRefresh } from "@/hooks/useRefresh";
 import { useTransactionDisplayAmounts } from "@/hooks/transaction/useTransactionDisplayAmounts";
-import { useBudgetDisplayAmounts } from "@/hooks/budget/useBudgetDisplayAmounts";
 import { PAGINATION_LIMIT } from "@/constants/appConfig";
 import type { CalendarState } from "@/types/calendar/types";
-import type { IBudget } from "@/types/budget/types";
 import type { ITransaction } from "@/types/transaction/types";
 import type { IRecurringPayment } from "@/types/recurring/types";
 import {
@@ -22,15 +19,14 @@ import {
 } from "@/utils/recurring/dismissedSeries";
 
 /**
- * Stable empty-array fallbacks.
+ * Stable empty-array fallback.
  *
- * The display-amount hooks run `setState` from effects keyed on these inputs,
- * so the fallbacks MUST be referentially stable — an inline `?? []` creates a
+ * The display-amount hook runs `setState` from effects keyed on this input,
+ * so the fallback MUST be referentially stable — an inline `?? []` creates a
  * new array every render and, while RTK Query data is pending, produces an
  * infinite effect/render loop (the old slices had stable initial states).
  */
 const NO_TRANSACTIONS: ITransaction[] = [];
-const NO_BUDGETS: IBudget[] = [];
 
 /**
  * Cohesive orchestration hook for the Home tab.
@@ -38,7 +34,7 @@ const NO_BUDGETS: IBudget[] = [];
  * Owns everything the screen needs that is neither global Redux state nor
  * pure presentation:
  *
- *  - month-scoped RTK Query subscriptions (transactions, budgets, summary).
+ *  - month-scoped RTK Query subscriptions (transactions, report, upcoming bills).
  *    Subscribing is the only fetch mechanism — requests are deduped across
  *    all screens viewing the same month, and cache entries are keyed per
  *    month so navigation can never mix months.
@@ -46,7 +42,7 @@ const NO_BUDGETS: IBudget[] = [];
  *  - month metadata + calendar navigation handlers
  *
  * Contains no JSX. Global data stays in Redux; display transforms stay in
- * `useTransactionDisplayAmounts` / `useBudgetDisplayAmounts`.
+ * `useTransactionDisplayAmounts`.
  */
 export const useHomeScreen = () => {
   const dispatch = useAppDispatch();
@@ -58,10 +54,6 @@ export const useHomeScreen = () => {
     ...defaultTransactionArgs(calendar.month, calendar.year),
     limit: PAGINATION_LIMIT,
   });
-  const budgetsQuery = useGetBudgetsQuery({
-    currentMonth: calendar.month,
-    currentYear: calendar.year,
-  });
   const financialSummaryQuery = useFinancialReport(
     calendar.month,
     calendar.year,
@@ -69,7 +61,6 @@ export const useHomeScreen = () => {
 
   const transactions =
     transactionsQuery.currentData?.transaction ?? NO_TRANSACTIONS;
-  const budgets = budgetsQuery.currentData ?? NO_BUDGETS;
   const financialSummary = financialSummaryQuery.report?.summary ?? null;
 
   // ── Upcoming Bills ─────────────────────────────────────────────────────
@@ -117,17 +108,11 @@ export const useHomeScreen = () => {
     transactions,
     activeCurrency,
   );
-  const { displayBudgets } = useBudgetDisplayAmounts(
-    budgets,
-    transactions,
-    activeCurrency,
-  );
 
   // ── Pull-to-refresh: force a network revalidation of all three sources ─
   const { refreshing, onRefresh } = useRefresh(() =>
     Promise.all([
       transactionsQuery.refetch(),
-      budgetsQuery.refetch(),
       financialSummaryQuery.refetch(),
       recurringQuery.refetch(),
     ]),
@@ -162,7 +147,6 @@ export const useHomeScreen = () => {
     },
     transactions,
     displayTransactions,
-    displayBudgets,
     activeCurrency,
     monthlyIncome: Number(financialSummary?.monthlyIncome || 0),
     // The API guarantees that all summary fields are already denominated in
