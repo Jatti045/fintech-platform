@@ -18,7 +18,8 @@ import transactionApi from "@/api/transaction";
 import classificationApi from "@/api/transactionClassification";
 import budgetApi from "@/api/budget";
 import financialSummaryApi from "@/api/financialSummary";
-import api from "@/store/api/apiSlice";
+import api, { resetLedgerPage } from "@/store/api/apiSlice";
+import * as session from "@/utils/session";
 import type { GetTransactionsArgs } from "@/store/api/apiSlice";
 
 jest.mock("@/api/transactionClassification", () => ({ __esModule: true, default: { reset: jest.fn() } }));
@@ -305,11 +306,12 @@ describe("mutation invalidation scoping", () => {
       } as any),
     );
 
-    // Transaction mutations deliberately do NOT self-invalidate the
-    // Transactions tag (the hook's page-1 reset drives that refresh instead —
-    // see useTransactionSearch). The DERIVED month resources must still be
-    // refreshed exactly once for the affected month.
-    expect(mockedTxFetch).not.toHaveBeenCalled();
+    // Replace the subscribed ledger's first page and evict other affected
+    // inactive entries without sending requests for them.
+    expect(mockedTxFetch).toHaveBeenCalledTimes(1);
+    expect(mockedTxFetch).toHaveBeenCalledWith(expect.objectContaining({
+      currentMonth: 4, currentYear: 2026, page: 1,
+    }));
     expect(mockedBudgetFetch).toHaveBeenCalledTimes(1);
     expect(mockedBudgetFetch).toHaveBeenCalledWith({
       currentMonth: 4,
@@ -752,6 +754,30 @@ test("classification refresh cancels an older in-flight page response", async ()
   store.dispatch(api.util.resetApiState());
 });
 
+
+test("a late page-one reset from an old session does not start a request for the new owner", async () => {
+  const store = makeStore();
+  let generation = 100;
+  const scope = jest.spyOn(session, "sessionGeneration").mockImplementation(() => generation);
+  let release!: (value: ReturnType<typeof txResponse>) => void;
+  mockedTxFetch.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+  const previous = store.dispatch(api.endpoints.getTransactions.initiate(args({ page: 2 })));
+  try {
+    const staleRefresh = store.dispatch(resetLedgerPage(args()));
+    generation += 1;
+    store.dispatch(api.util.resetApiState());
+    mockedTxFetch.mockResolvedValueOnce(txResponse([makeTx("new-owner")], 1, 1));
+    const next = store.dispatch(api.endpoints.getTransactions.initiate(args()));
+    release(txResponse([makeTx("old-owner")], 2, 40));
+    await Promise.all([previous, staleRefresh, next]);
+    expect(mockedTxFetch).toHaveBeenCalledTimes(2);
+    expect(api.endpoints.getTransactions.select(args())(store.getState()).data?.transaction.map((row) => row.id))
+      .toEqual(["new-owner"]);
+  } finally {
+    scope.mockRestore();
+    store.dispatch(api.util.resetApiState());
+  }
+});
 
 describe("transaction category catalog", () => {
   it("reads all unfiltered pages, including income and custom categories, and deduplicates names", async () => {

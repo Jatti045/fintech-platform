@@ -195,4 +195,3 @@ com.fintechapp.fintech_api.service.StalePlaidSyncPageException	Existing mixed wo
 com.fintechapp.fintech_api.service.TransactionClassificationService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
 com.fintechapp.fintech_api.service.TransactionClassificationService$Decision	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
 com.fintechapp.fintech_api.service.TransactionService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 7
-com.fintechapp.fintech_api.service.TransactionService$DateBoundary	Existing mixed workflow/technical service; migrate owning feature slice	Increment 7
