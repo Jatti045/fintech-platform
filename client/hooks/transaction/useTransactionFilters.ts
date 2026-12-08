@@ -7,8 +7,8 @@ import type {
 
 type FilterState = {
   filterCategoryId: string;
-  minAmount: string;
-  maxAmount: string;
+  minAmount: number | null;
+  maxAmount: number | null;
 };
 
 const UTC_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -88,9 +88,6 @@ export function useTransactionFilters(
    * visible alongside spending.
    */
   const filteredTransactions = useMemo(() => {
-    const minParsed = minAmount.trim() !== "" ? Number(minAmount) || 0 : null;
-    const maxParsed = maxAmount.trim() !== "" ? Number(maxAmount) || 0 : null;
-
     return transactions.filter((t: any) => {
       // Category / Type filter
       if (filterCategoryId !== "all") {
@@ -133,8 +130,8 @@ export function useTransactionFilters(
 
       // Amount range
       const amt = safeAmount(t.displayAmount ?? t.amount);
-      if (minParsed !== null && amt < minParsed) return false;
-      if (maxParsed !== null && amt > maxParsed) return false;
+      if (minAmount !== null && amt < minAmount) return false;
+      if (maxAmount !== null && amt > maxAmount) return false;
 
       return true;
     });

@@ -532,7 +532,7 @@ describe("useTransactionScreen", () => {
     );
   });
 
-  it("treats a blank min/max as null and a non-numeric as zero", async () => {
+  it("reports malformed input and does not send zero for a nonempty invalid bound", async () => {
     const { captured } = await setup();
 
     renderer.act(() => {
@@ -545,8 +545,9 @@ describe("useTransactionScreen", () => {
     });
 
     expect(mockedTxFetch).toHaveBeenLastCalledWith(
-      expect.objectContaining({ minAmount: null, maxAmount: 0 }),
+      expect.objectContaining({ minAmount: null, maxAmount: null }),
     );
+    expect(captured.current!.amountFilterError).toMatch(/^Maximum amount:/);
   });
 
   it("refreshes transactions and budgets together", async () => {

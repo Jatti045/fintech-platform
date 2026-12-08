@@ -25,6 +25,7 @@ interface Props {
   maxAmount: string;
   setMaxAmount: (amount: string) => void;
   clearFilters: () => void;
+  amountFilterError?: string | null;
   onCalendarPress?: () => void;
 }
 export default function FilterTransaction({
@@ -40,12 +41,14 @@ export default function FilterTransaction({
   maxAmount,
   setMaxAmount,
   clearFilters,
+  amountFilterError,
 }: Props) {
   const { THEME } = useTheme();
   const [showMoreModal, setShowMoreModal] = useState(false);
   const [amountsOpen, setAmountsOpen] = useState(false);
-  const amountActive = !!(minAmount || maxAmount);
-  const active = filterCategoryId !== "all" || amountActive;
+  const hasAmountDraft = Boolean(minAmount.trim() || maxAmount.trim());
+  const amountActive = hasAmountDraft && !amountFilterError;
+  const active = filterCategoryId !== "all" || hasAmountDraft;
   const categorySelected = !["all", "income"].includes(filterCategoryId);
   const options = [
     { id: "all", label: "All", accessibility: "All categories" },
@@ -186,7 +189,7 @@ export default function FilterTransaction({
           </TouchableOpacity>
         )}
       </View>
-      {(amountsOpen || amountActive) && (
+      {(amountsOpen || hasAmountDraft) && (
         <View
           style={{
             flexDirection: "row",
@@ -240,6 +243,11 @@ export default function FilterTransaction({
             </View>
           ))}
         </View>
+      )}
+      {amountFilterError && (
+        <Text accessibilityLiveRegion="polite" style={{ color: THEME.danger, marginTop: BRAND.spacing.xs }}>
+          {amountFilterError}
+        </Text>
       )}
       <FundleafSheet
         visible={showMoreModal}
