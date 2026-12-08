@@ -74,6 +74,7 @@ export function useTransactionSearch({
     handleLoadMore,
     isLoading: searchPending || query.isFetching,
     isLoadingMore: query.isFetching && Boolean(pagination),
+    hasCurrentData: !searchPending && query.currentData !== undefined,
     hasNextPage: !searchPending && (pagination?.hasNextPage ?? false),
     error,
   };
