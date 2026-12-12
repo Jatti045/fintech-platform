@@ -6,7 +6,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Animated,
-  AppState,
   Easing,
   PanResponder,
   ScrollView,
@@ -18,8 +17,7 @@ import {
 import BankAttentionCard from "./BankAttentionCard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useAppDispatch, useTheme } from "@/hooks/useRedux";
-import { fetchPlaidItems } from "@/store/slices/plaidSlice";
+import { useTheme } from "@/hooks/useRedux";
 import { usePlaidHealth } from "@/hooks/plaid/usePlaidHealth";
 
 const ALERT_SIZE = 64;
@@ -28,7 +26,6 @@ const DRAG_THRESHOLD = 8;
 
 /** Monitors bank health and displays a floating shortcut to resolve alerts. */
 export default function PlaidStatusBanner({ preview = false }: { preview?: boolean }) {
-  const dispatch = useAppDispatch();
   const { THEME } = useTheme();
   const insets = useSafeAreaInsets();
   const { fontScale, height, width } = useWindowDimensions();
@@ -84,25 +81,6 @@ export default function PlaidStatusBanner({ preview = false }: { preview?: boole
   const needsAttention = reauthItems.length > 0 || retryableItems.length > 0;
   const showPreview = __DEV__ && preview && !needsAttention;
   const visible = needsAttention || showPreview;
-
-  // Fetch on launch + every time the app returns to the foreground.
-  useEffect(() => {
-    dispatch(fetchPlaidItems());
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") {
-        dispatch(fetchPlaidItems());
-      }
-    });
-    return () => subscription.remove();
-  }, [dispatch]);
-
-  // Poll while anything needs attention so LOGIN_REPAIRED / successful manual
-  // syncs are reflected without the user having to leave/reopen the app.
-  useEffect(() => {
-    if (reauthItems.length === 0 && retryableItems.length === 0) return;
-    const interval = setInterval(() => dispatch(fetchPlaidItems()), 30_000);
-    return () => clearInterval(interval);
-  }, [dispatch, reauthItems.length, retryableItems.length]);
 
   useEffect(() => {
     if (!visible) setExpanded(false);

@@ -31,7 +31,6 @@ import { PAGINATION_LIMIT } from "@/constants/appConfig";
 import { TransactionType } from "@/types/transaction/types";
 import type { ITransaction } from "@/types/transaction/types";
 import type { IFinancialSummary } from "@/types/financialSummary/types";
-import type { IBudget } from "@/types/budget/types";
 
 jest.mock("@/api/transaction", () => ({
   __esModule: true,
@@ -59,7 +58,7 @@ jest.mock("@/api/financialSummary", () => {
             summary: result.data,
             daily: [],
             categories: [],
-            budgets: [],
+            budgets: result.budgets ?? [],
             previousPeriod: {},
           },
         };
@@ -105,18 +104,6 @@ const makeTx = (overrides: Partial<ITransaction> = {}): ITransaction => ({
   amount: 10,
   date: "2026-02-01T00:00:00.000Z",
   type: TransactionType.EXPENSE,
-  ...overrides,
-});
-
-const makeBudget = (overrides: Partial<IBudget> = {}): IBudget => ({
-  id: "b-1",
-  date: new Date("2026-02-01"),
-  category: "Food",
-  limit: 500,
-  spent: 100,
-  userId: "user-1",
-  createdAt: "2026-02-01T00:00:00.000Z",
-  updatedAt: "2026-02-01T00:00:00.000Z",
   ...overrides,
 });
 
@@ -237,7 +224,7 @@ describe("useHomeScreen", () => {
     expect(captured.current!.transactions[0].amount).toBe(23);
   });
 
-  it("fetches transactions, summary, and budgets on mount with cache-first params", async () => {
+  it("fetches transactions and report on mount without fetching the budget collection", async () => {
     await setup((store) => {
       store.dispatch(setMonthYear({ month: 1, year: 2026 }));
     });
@@ -255,10 +242,7 @@ describe("useHomeScreen", () => {
       currentMonth: 1,
       currentYear: 2026,
     });
-    expect(mockedBudgetFetch).toHaveBeenCalledWith({
-      currentMonth: 1,
-      currentYear: 2026,
-    });
+    expect(mockedBudgetFetch).not.toHaveBeenCalled();
   });
 
   it("re-fetches when the month changes", async () => {
@@ -278,9 +262,11 @@ describe("useHomeScreen", () => {
     expect(mockedTxFetch).toHaveBeenLastCalledWith(
       expect.objectContaining({ currentMonth: 2, currentYear: 2026 }),
     );
+    expect(mockedSummaryFetch).toHaveBeenLastCalledWith({ currentMonth: 2, currentYear: 2026 });
+    expect(mockedBudgetFetch).not.toHaveBeenCalled();
   });
 
-  it("refreshes all three data sources on pull-to-refresh", async () => {
+  it("refreshes the report and transactions without fetching the budget collection", async () => {
     const { captured } = await setup();
     mockedTxFetch.mockClear();
     mockedSummaryFetch.mockClear();
@@ -293,7 +279,40 @@ describe("useHomeScreen", () => {
 
     expect(mockedTxFetch).toHaveBeenCalledTimes(1);
     expect(mockedSummaryFetch).toHaveBeenCalledTimes(1);
-    expect(mockedBudgetFetch).toHaveBeenCalledTimes(1);
+    expect(mockedBudgetFetch).not.toHaveBeenCalled();
+  });
+
+  it("refreshes report budgets after a budget edit and bank-sync invalidation", async () => {
+    const { captured, store } = await setup((state) => {
+      state.dispatch(setMonthYear({ month: 1, year: 2026 }));
+    });
+    const reportBudget = { id: "food", category: "Food", limit: 500, spent: 100 };
+
+    await renderer.act(async () => {
+      mockedSummaryFetch.mockResolvedValue({
+        data: makeSummary(),
+        budgets: [reportBudget],
+      });
+      (budgetApi.update as jest.Mock).mockResolvedValue({ success: true });
+      await store.dispatch(api.endpoints.updateBudget.initiate({
+        id: "food",
+        updates: { limit: 500 },
+        invalidateMonths: [{ year: 2026, month: 1 }],
+      })).unwrap();
+      await flush();
+    });
+    expect(captured.current!.reporting.report?.budgets).toEqual([reportBudget]);
+
+    await renderer.act(async () => {
+      mockedSummaryFetch.mockResolvedValue({
+        data: makeSummary(),
+        budgets: [{ ...reportBudget, spent: 115 }],
+      });
+      store.dispatch(api.util.invalidateTags([{ type: "Summary", id: "reports" }]));
+      await flush();
+    });
+    expect(captured.current!.reporting.report?.budgets[0].spent).toBe(115);
+    expect(mockedBudgetFetch).not.toHaveBeenCalled();
   });
 
   it("bypasses the transaction cache when refreshing", async () => {
@@ -401,15 +420,6 @@ describe("useHomeScreen", () => {
     expect(captured.current!.displayTransactions[0].displayCurrency).toBe(
       "USD",
     );
-  });
-
-  it("exposes display budgets with display amounts", async () => {
-    mockedBudgetFetch.mockResolvedValue({ data: [makeBudget()] });
-    const { captured } = await setup();
-
-    expect(captured.current!.displayBudgets).toHaveLength(1);
-    expect(captured.current!.displayBudgets[0].displayLimit).toBe(500);
-    expect(captured.current!.displayBudgets[0].displaySpent).toBe(100);
   });
 
   it("exposes the monthly income from the financial summary", async () => {

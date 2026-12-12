@@ -412,7 +412,7 @@ describe("month navigation – initial load", () => {
     expect(txs[1].name).toBe("Weekly Groceries");
     expect(txs[1].amount).toBe(200);
 
-    // Budgets (BudgetPulse)
+    // Budgets
     const budgets = budgetsOf(store, 5, 2026);
     expect(budgets).toHaveLength(2);
     expect(budgets.map((b: any) => b.category)).toEqual([
