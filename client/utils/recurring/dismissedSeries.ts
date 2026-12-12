@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { readEncryptedCache, writeEncryptedCache } from "@/utils/encryptedStorage";
 import { getSessionIdentity, withSessionGeneration } from "@/utils/session";
 
@@ -34,15 +35,30 @@ export async function loadDismissedSeries(scope: DismissalScope): Promise<string
   }
 }
 
-export async function dismissSeries(scope: DismissalScope, key: string): Promise<void> {
+async function setSeriesDismissed(
+  scope: DismissalScope,
+  key: string,
+  dismissed: boolean,
+): Promise<boolean> {
+  if (Platform.OS === "web") return false;
   try {
-    await withDismissalScope(scope, async (userId) => {
+    return (await withDismissalScope(scope, async (userId) => {
       const keys = await readKeys(userId);
-      if (!keys.includes(key)) {
-        await writeEncryptedCache(userId, STORAGE_KEY, [...keys, key]);
+      if (keys.includes(key) !== dismissed) {
+        const next = dismissed ? [...keys, key] : keys.filter((saved) => saved !== key);
+        await writeEncryptedCache(userId, STORAGE_KEY, next);
       }
-    });
+      return true;
+    })) ?? false;
   } catch {
-    // Keep the dismissal for this view when local persistence is unavailable.
+    return false;
   }
+}
+
+export function dismissSeries(scope: DismissalScope, key: string) {
+  return setSeriesDismissed(scope, key, true);
+}
+
+export function restoreSeries(scope: DismissalScope, key: string) {
+  return setSeriesDismissed(scope, key, false);
 }
