@@ -11,6 +11,7 @@ import type { IPlaidItem, PlaidItemStatus } from "@/types/plaid/types";
 import { extractErrorMessage } from "@/utils/extractErrorMessage";
 import { logger } from "@/utils/logger";
 import { sessionGeneration } from "@/utils/session";
+import { resetLedgerPages } from "@/store/api/apiSlice";
 
 export interface PlaidState {
   items: IPlaidItem[];
@@ -23,6 +24,7 @@ export interface PlaidState {
   lastFetchedAt: string | null;
   fetchRequestId: string | null;
   repairRequestId: string | null;
+  ledgerRefresh: { requestId: string; status: "refreshing" | "updated" | "failed" } | null;
 }
 
 const initialState: PlaidState = {
@@ -34,6 +36,7 @@ const initialState: PlaidState = {
   lastFetchedAt: null,
   fetchRequestId: null,
   repairRequestId: null,
+  ledgerRefresh: null,
 };
 
 /** Refreshes the user's linked bank connections (status, sync health). */
@@ -46,8 +49,19 @@ const fetchItemsRequest = createAsyncThunk(
       const response = await plaidAPI.fetchItems();
       const current = (getState() as { plaid?: PlaidState }).plaid?.fetchRequestId;
       if (generation === sessionGeneration() && current === requestId
-        && response.data.items.some(item => item.lastSyncedAt && previous.find(p => p.id === item.id)?.lastSyncedAt !== item.lastSyncedAt)) {
-        dispatch(api.util.invalidateTags([{ type: "Summary", id: "reports" }, { type: "Categories" }]));
+        && response.data.items.some((item) => {
+          const next = Date.parse(item.lastSyncedAt ?? "");
+          const before = Date.parse(previous.find((old) => old.id === item.id)?.lastSyncedAt ?? "");
+          return Number.isFinite(next) && (!Number.isFinite(before) || next > before);
+        })) {
+        dispatch(plaidSlice.actions.ledgerRefreshStarted(requestId));
+        dispatch(api.util.invalidateTags(["Summary", "Budgets", "Categories", "Recurring", "Suggestions"]));
+        void dispatch(resetLedgerPages()).then((results) => {
+          if (generation === sessionGeneration()) {
+            const successful = results.every((result) => !result?.isError);
+            dispatch(plaidSlice.actions.ledgerRefreshFinished({ requestId, successful }));
+          }
+        });
       }
       return response.data.items;
     } catch (error: unknown) {
@@ -132,6 +146,14 @@ const plaidSlice = createSlice({
   name: "plaid",
   initialState,
   reducers: {
+    ledgerRefreshStarted: (state, action: PayloadAction<string>) => {
+      state.ledgerRefresh = { requestId: action.payload, status: "refreshing" };
+    },
+    ledgerRefreshFinished: (state, action: PayloadAction<{ requestId: string; successful: boolean }>) => {
+      if (state.ledgerRefresh?.requestId === action.payload.requestId) {
+        state.ledgerRefresh.status = action.payload.successful ? "updated" : "failed";
+      }
+    },
     /** Optimistically update a single item's health fields from the client. */
     patchPlaidItem: (
       state,
