@@ -55,7 +55,8 @@ public final class FencedCacheManager extends RedisCacheManager {
           reserved = Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(path, token, Duration.ofSeconds(30)));
         } else if (!existing.startsWith(PREFIX)) {
           try {
-            return (T) deserializeCacheValue(existing.getBytes(StandardCharsets.UTF_8));
+            return (T) java.util.Objects.requireNonNull(
+                deserializeCacheValue(existing.getBytes(StandardCharsets.UTF_8)));
           } catch (RuntimeException incompatible) {
             reserved = Long.valueOf(1).equals(redis.execute(SWAP, List.of(path), existing, "30000", token));
           }
