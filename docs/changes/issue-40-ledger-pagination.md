@@ -38,3 +38,9 @@ Reviewed issue #40, this record, the full diff and CI at implementation head `6c
 2. **Architecture — Adapter depends on legacy service.** `TransactionLedgerReader` imports `TransactionService` to map query results. This makes the driven query adapter depend on a mixed legacy service. Move the mapping to an inward-owned, framework-free component or otherwise remove the adapter-to-service dependency.
 
 Disposition: do not merge until both findings are addressed, the updated diff is independently reviewed, and CI passes on that revision.
+
+### Remediation of 97d1436
+
+The snapshot predicate now rejects all three ledger kinds. The parameterized persistence regression also retains the category case. The ledger reader accepts a projection function and maps rows inside its read transaction. Only the composition root selects the existing write-side projection, keeping one wire representation without a service dependency in the query adapter. No legacy exceptions were added.
+
+Local verification passed TypeScript, Expo lint, all 657 Jest tests and 40 Java 17 tests using ./mvnw --offline --batch-mode -Dtest=ArchitectureTest,ArchitecturePolicyTest,TransactionServiceTest clean test. Full database verification runs in CI.
