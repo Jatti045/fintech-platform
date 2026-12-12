@@ -23,7 +23,7 @@ Baseline: live main `b5087e5dd59f781916ada824991266e3031642c6`, plus #40 and #43
 
 - `npx tsc --noEmit --project tsconfig.json` and `npm run lint` passed.
 - `npm test -- --runInBand --no-watchman` passed 660 tests in 67 suites on this branch.
-- A separate integration worktree combined this branch with #39. TypeScript and lint passed, and the same Jest command passed 661 tests in 68 suites. Coverage includes multiple connections in different states, returning from a failed refresh, and withholding completion until active ledger data is present.
+- A separate integration worktree combined this branch with #39. TypeScript and lint passed, and the same Jest command passed 661 tests in 68 suites. Coverage includes multiple connections in different states, tapping retry after a failed refresh, and withholding completion until active ledger data is present.
 
 ## Risks, rollout and rollback
 
@@ -32,3 +32,9 @@ Stacked on #43. Merge #39 first to establish shared polling, then #40 and #43, r
 ## Independent review and disposition
 
 Pending.
+
+### Independent review follow-up
+
+At 8cbd6f6 a successful manual retry removed the error but left the previous refresh marked failed. Record recovery only when the page-one request succeeds and its bank request ID still matches. Exercise both a failed retry and a subsequent successful retry.
+
+The new hook test verifies a failed retry followed by a successful retry. TypeScript, Expo lint and 661 Jest tests passed on this branch.
