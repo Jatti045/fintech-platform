@@ -47,7 +47,7 @@ public class CacheConfig implements CachingConfigurer {
       com.fintechapp.fintech_api.recurring.infrastructure.cache.CachedRecurringPayments.CACHE_NAME;
 
   @Bean
-  public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory) {
+  public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, org.springframework.data.redis.core.StringRedisTemplate redis) {
     var mapper =
         JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -61,19 +61,15 @@ public class CacheConfig implements CachingConfigurer {
     // Await Redis eviction in the existing after-commit callback.
     var writer =
         RedisCacheWriter.create(connectionFactory, configurer -> configurer.immediateWrites());
-    return RedisCacheManager.builder(writer)
-        .disableCreateOnMissingCache()
-        .withCacheConfiguration(
+    return new com.fintechapp.fintech_api.infrastructure.FencedCacheManager(writer, base, java.util.Map.of(
             FINANCIAL_SUMMARY_CACHE,
             base.entryTtl(Duration.ofMinutes(10))
                 .serializeValuesWith(SerializationPair.fromSerializer(
-                    new JacksonJsonRedisSerializer<>(mapper, FinancialSummaryData.class))))
-        .withCacheConfiguration(
+                    new JacksonJsonRedisSerializer<>(mapper, FinancialSummaryData.class))),
             RECURRING_PAYMENTS_CACHE,
             base.entryTtl(Duration.ofMinutes(15))
                 .serializeValuesWith(SerializationPair.fromSerializer(
-                    new JacksonJsonRedisSerializer<>(mapper, Data.class))))
-        .build();
+                    new JacksonJsonRedisSerializer<>(mapper, Data.class)))), redis);
   }
 
   /**
