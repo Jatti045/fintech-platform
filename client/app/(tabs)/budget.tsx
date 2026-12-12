@@ -39,6 +39,7 @@ export default function BudgetScreen() {
     month,
     year,
     selectedBudget,
+    reporting,
     handleToggle,
     handleEditPress,
     handleNewBudget,
@@ -83,8 +84,7 @@ export default function BudgetScreen() {
           }}
         >
           <BudgetHeader
-            month={month}
-            year={year}
+            month={month} year={year}
             onSetup={hasSetLimits ? handleOpenSetup : undefined}
             createAction={<NewBudgetButton onPress={handleNewBudget} />}
           />
@@ -94,8 +94,7 @@ export default function BudgetScreen() {
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             selectedBudget={selectedBudget}
-            month={month}
-            year={year}
+            reporting={reporting}
             onToggle={handleToggle}
             onEdit={handleEditPress}
             onDelete={handleDeleteBudget}

@@ -1,3 +1,4 @@
+import { useTransactionDraft } from "@/hooks/transaction/useTransactionDraft";
 /**
  * TxModal income-validation regression tests.
  *
@@ -501,4 +502,33 @@ describe("TxModal - editing income", () => {
     expect(updates.budgetId).toBeUndefined();
     expect(setOpenSheet).toHaveBeenCalledWith(false);
   });
+});
+
+test("a historical create keeps its initial date and switching drafts resets edits", async () => {
+  const store = makeStore();
+  store.dispatch(setMonthYear({ month: 1, year: 2026 }));
+  let draft!: ReturnType<typeof useTransactionDraft>;
+  function Harness({ row }: { row?: object }) {
+    draft = useTransactionDraft(true, row);
+    return null;
+  }
+  const render = (row?: object) => (
+    <Provider store={store}><AlertProvider><Harness row={row} /></AlertProvider></Provider>
+  );
+  let tree!: renderer.ReactTestRenderer;
+  await renderer.act(async () => { tree = renderer.create(render()); await flush(); });
+  expect(draft.txDate.toISOString()).toBe("2026-02-01T12:00:00.000Z");
+  renderer.act(() => { draft.setDirty(true); draft.setTxName("unsaved"); });
+  const row = { id: "existing", name: "saved", amount: 25, originalAmount: -17, originalCurrency: "CAD" };
+  await renderer.act(async () => { tree.update(render(row)); await flush(); });
+  expect(draft.dirty).toBe(false);
+  expect(draft.txName).toBe("saved");
+  expect(draft.txCurrency).toBe("CAD");
+  expect(draft.txAmount).toBe("17");
+  renderer.act(() => { draft.setTxName("changed"); });
+  renderer.act(() => tree.update(render({...row})));
+  expect(draft.txName).toBe("changed");
+  renderer.act(() => tree.update(render()));
+  expect(draft.txName).toBe("");
+  expect(draft.txAmount).toBe("");
 });

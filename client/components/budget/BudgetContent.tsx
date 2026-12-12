@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useTheme } from "@/hooks/useRedux";
 import { formatCurrency } from "@/utils/helper";
-import { useFinancialReport } from "@/hooks/reporting/useFinancialReport";
+import { mapReportBudgets } from "@/hooks/budget/mapReportBudgets";
+import type { useFinancialReport } from "@/hooks/reporting/useFinancialReport";
 import { BRAND, TYPE } from "@/constants/ThemePalettes";
 import { compareBudgetUrgency } from "@/utils/budget/summarizeBudgetLimits";
 import SearchBar from "@/components/global/SearchBar";
@@ -18,8 +19,7 @@ export interface BudgetContentProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   selectedBudget?: IBudget;
-  month: number;
-  year: number;
+  reporting: ReturnType<typeof useFinancialReport>;
   onToggle: (budget: IBudget) => void;
   onEdit: (budget: IBudget) => void;
   onDelete: (id: string) => void;
@@ -32,8 +32,7 @@ export default function BudgetContent({
   searchQuery,
   onSearchChange,
   selectedBudget,
-  month,
-  year,
+  reporting,
   onToggle,
   onEdit,
   onDelete,
@@ -41,7 +40,6 @@ export default function BudgetContent({
   onSetup,
 }: BudgetContentProps) {
   const [showAllCategories, setShowAllCategories] = useState(false);
-  const reporting = useFinancialReport(month, year);
   const report = reporting.report;
   const { THEME } = useTheme();
   const status = (
@@ -53,13 +51,7 @@ export default function BudgetContent({
   );
   if (!report) return status;
 
-  const allBudgets = report.budgets.map((budget) => ({
-    ...budget,
-    date: new Date(budget.date),
-    displayLimit: budget.limit,
-    displaySpent: budget.spent,
-    displayCurrency: report.currency,
-  }));
+  const allBudgets = mapReportBudgets(report);
   if (allBudgets.length === 0) {
     const hasSpendingActivity =
       report.summary.netSpent !== 0 ||

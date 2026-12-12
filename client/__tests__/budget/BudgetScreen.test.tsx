@@ -6,7 +6,7 @@
  * pull-to-refresh.
  *
  * Budgets arrive through the mocked budget API behind the RTK Query
- * `getBudgets` endpoint (the old budgetSlice seeding/dispatches are gone).
+ * `getFinancialReport` endpoint (the old budgetSlice seeding/dispatches are gone).
  */
 
 /// <reference types="jest" />
@@ -64,9 +64,7 @@ jest.mock("@/api/financialSummary", () => ({
     fetchSummary: jest.fn(),
     fetchReport: jest.fn(async (args) => {
       await Promise.resolve();
-      const result =
-        await (require("@/api/budget").default.fetchAll.mock.results.at(-1)
-          ?.value ?? { data: [] });
+      const result = await mockedFetchAll(args);
       return {
         success: true,
         data: {
@@ -91,7 +89,7 @@ jest.mock("@/api/financialSummary", () => ({
   },
 }));
 
-const mockedFetchAll = budgetApi.fetchAll as jest.Mock;
+const mockedFetchAll = jest.fn();
 
 const makeBudget = (overrides: Partial<IBudget> = {}): IBudget => ({
   id: "b-1",
@@ -134,7 +132,7 @@ async function until(pred: () => boolean, tries = 300) {
 
 const budgetsSettled = (store: { getState(): unknown }) => {
   const list = Object.values((store.getState() as any).api.queries).filter(
-    (q: any) => q.endpointName === "getBudgets",
+    (q: any) => q.endpointName === "getFinancialReport",
   ) as any[];
   return list.length > 0 && list.every((q) => q.status === "fulfilled");
 };
@@ -148,6 +146,7 @@ function makeStore() {
       [api.reducerPath]: api.reducer,
     },
     middleware: (gDM) => gDM().concat(api.middleware),
+    enhancers: (defaults) => defaults({ autoBatch: false }),
   });
 }
 
@@ -155,7 +154,7 @@ async function setup(
   initialBudgets: IBudget[] = [],
   options: { awaitData?: boolean } = {},
 ) {
-  // Mounting subscribes to getBudgets; the mocked API delivers seed data.
+  // Mounting subscribes to getFinancialReport; the mocked API delivers seed data.
   if (!mockedFetchAll.getMockImplementation()) {
     mockedFetchAll.mockResolvedValue({ success: true, data: initialBudgets });
   }
@@ -391,6 +390,7 @@ describe("BudgetScreen", () => {
       await flush();
     });
 
+    expect(budgetApi.fetchAll).not.toHaveBeenCalled();
     expect(mockedFetchAll).toHaveBeenCalledTimes(1);
   });
 });
