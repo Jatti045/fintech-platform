@@ -12,7 +12,6 @@ import { useTransactionDisplayAmounts } from "@/hooks/transaction/useTransaction
 import { PAGINATION_LIMIT } from "@/constants/appConfig";
 import type { CalendarState } from "@/types/calendar/types";
 import type { ITransaction } from "@/types/transaction/types";
-import type { IRecurringPayment } from "@/types/recurring/types";
 import { useDismissedBills } from "@/hooks/home/useDismissedBills";
 
 /**
@@ -69,12 +68,20 @@ export const useHomeScreen = () => {
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const recurringQuery = useGetRecurringPaymentsQuery({ today: todayKey });
 
-  const { dismissedKeys, handleDismissBill } = useDismissedBills(user?.id);
+  const { dismissedKeys, latestChange, handleDismissBill, handleRestoreBill } =
+    useDismissedBills(user?.id);
 
-  const upcomingBills: IRecurringPayment[] = useMemo(() => {
+  const { upcomingBills, hiddenBills, latestBillChange } = useMemo(() => {
     const all = recurringQuery.currentData?.recurringPayments ?? [];
-    return all.filter((b) => !dismissedKeys.includes(b.seriesKey)).slice(0, 5);
-  }, [recurringQuery.currentData, dismissedKeys]);
+    const names = new Map(all.map((bill) => [bill.seriesKey, bill.name]));
+    const hidden = new Set(dismissedKeys);
+    const billName = (key: string) => names.get(key) ?? key;
+    return {
+      upcomingBills: all.filter((bill) => !hidden.has(bill.seriesKey)).slice(0, 5),
+      hiddenBills: dismissedKeys.map((key) => ({ key, name: billName(key) })),
+      latestBillChange: latestChange && { ...latestChange, name: billName(latestChange.key) },
+    };
+  }, [recurringQuery.currentData, dismissedKeys, latestChange]);
 
   const due = new Date(upcomingBills[0]?.nextExpectedDate ?? "");
   const dueDay = Date.UTC(
@@ -140,6 +147,9 @@ export const useHomeScreen = () => {
     upcomingBills,
     nextBillSoon,
     handleDismissBill,
+    hiddenBills,
+    latestBillChange,
+    handleRestoreBill,
     refreshing,
     onRefresh,
     handleMonthChange,

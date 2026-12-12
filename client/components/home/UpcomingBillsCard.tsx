@@ -8,6 +8,7 @@ import type { IRecurringPayment } from "@/types/recurring/types";
 import ActivityIcon from "./ActivityIcon";
 import DashboardSection from "./DashboardSection";
 import DashboardState from "./DashboardState";
+import HiddenBillActions, { type HiddenBillActionsProps } from "./HiddenBillActions";
 
 export interface UpcomingBillsCardProps {
   bills: IRecurringPayment[];
@@ -18,6 +19,7 @@ export interface UpcomingBillsCardProps {
   loading?: boolean;
   error?: boolean;
   onRetry?: () => void;
+  hiddenBillActions?: HiddenBillActionsProps;
 }
 function ordinal(n: number) {
   const r = n % 100;
@@ -42,6 +44,7 @@ export default function UpcomingBillsCard({
   loading,
   error,
   onRetry,
+  hiddenBillActions,
 }: UpcomingBillsCardProps) {
   const { THEME } = useTheme();
   const [showAll, setShowAll] = useState(false);
@@ -49,7 +52,7 @@ export default function UpcomingBillsCard({
   const visibleBills = showAll ? bills : bills.slice(0, 2);
   const next = bills[0];
 
-  if (compact && !showAll && next && !error) {
+  if (compact && !showAll && next && !error && !hiddenBillActions) {
     const date = shortDate(next.nextExpectedDate);
     const estimate = formatCurrency(
       next.expectedAmount,
@@ -145,6 +148,8 @@ export default function UpcomingBillsCard({
             message={
               loading
                 ? "Loading upcoming bills…"
+                : hiddenBillActions?.hiddenBills.length
+                ? "No visible upcoming bills."
                 : "No upcoming bills detected. Estimates appear when there is enough recurring activity."
             }
           />
@@ -307,6 +312,7 @@ export default function UpcomingBillsCard({
             </View>
           );
         })}
+        {hiddenBillActions && <HiddenBillActions {...hiddenBillActions} />}
         {bills.length > 0 && (
           <Text
             style={{
