@@ -15,9 +15,9 @@ EXPO_PUBLIC_API_BASE_URL=http://localhost:8080/api npx expo run:android
 ```
 
 1. Register a synthetic account in the test API. Sign out, relaunch, sign in and verify the account.
-2. Create a $12 Food expense, move to the previous month and back. Only the originating month should show it.
+2. Create a Food budget for the current month, then create a $12 Food expense, move to the previous month and back. Only the originating month should show it.
 3. Edit its name with the keyboard open. Scroll to Save, submit, reopen and check the new name and unchanged amount. Cancel another edit and confirm the saved name remains.
-4. Link a sandbox institution with its test credentials. Cancel once, retry, complete Link and check that the app resumes, polling ends and one import appears without duplicates.
+4. Link a sandbox institution with its test credentials. Cancel once, retry, complete Link and check that the app resumes, polling ends and each sandbox transaction appears once.
 5. Sign out and verify a second synthetic account cannot see these rows. Destroy the test fixtures.
 
 Record commit, emulator/API version, backend revision and each result in the release record.
