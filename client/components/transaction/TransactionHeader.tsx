@@ -87,7 +87,7 @@ export default function TransactionHeader({
         {createAction}
       </View>
       <Text style={[TYPE.caption, { color: THEME.textSecondary }]}>
-        Reporting currency · {currencyCode}
+        Search scope · {new Date(year, month, 1).toLocaleString("en", { month: "long", year: "numeric" })} · Reporting currency · {currencyCode}
       </Text>
       <FilterTransaction
         categories={categories}

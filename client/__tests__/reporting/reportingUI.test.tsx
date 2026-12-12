@@ -293,3 +293,4 @@ test("Profile recorded income uses the account currency and never invents zero w
     tree.unmount();
   });
 });
+jest.mock("@/utils/transaction/openSpending", () => ({openSpending: jest.fn()}));

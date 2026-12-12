@@ -150,3 +150,4 @@ test("net credit days extend below the spending baseline", () => {
   expect(result[24]).toMatchObject({ height: 44, top: 0 });
   expect(result[25]).toMatchObject({ height: 22, top: 44 });
 });
+jest.mock("@/utils/transaction/openSpending", () => ({openSpending: jest.fn()}));

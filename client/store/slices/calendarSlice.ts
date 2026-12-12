@@ -14,10 +14,17 @@ const calendarSlice = createSlice({
   name: "calendar",
   initialState,
   reducers: {
+    showSpending(_state, action: PayloadAction<CalendarState>) {
+      return action.payload;
+    },
+    clearSpending(state) {
+      delete state.spending;
+    },
     setMonthYear(
       state,
       action: PayloadAction<{ month: number; year: number }>,
     ) {
+      delete state.spending;
       state.month = action.payload.month;
       state.year = action.payload.year;
     },
@@ -43,12 +50,14 @@ const calendarSlice = createSlice({
         nextYear < currentYear ||
         (nextYear === currentYear && nextMonth <= currentMonth)
       ) {
+        delete state.spending;
         state.month = nextMonth;
         state.year = nextYear;
       }
       // If trying to navigate to a future month, do nothing (stay at current state)
     },
     prevMonth(state) {
+      delete state.spending;
       if (state.month === 0) {
         state.month = 11;
         state.year -= 1;
@@ -59,6 +68,6 @@ const calendarSlice = createSlice({
   },
 });
 
-export const { setMonthYear, nextMonth, prevMonth } = calendarSlice.actions;
+export const { showSpending, clearSpending, setMonthYear, nextMonth, prevMonth } = calendarSlice.actions;
 
 export default calendarSlice.reducer;

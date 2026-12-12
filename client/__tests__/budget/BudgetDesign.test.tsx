@@ -501,3 +501,4 @@ it.each(["Light", "Dark"])(
     act(() => tree.unmount());
   },
 );
+jest.mock("@/utils/transaction/openSpending", () => ({openSpending: jest.fn()}));

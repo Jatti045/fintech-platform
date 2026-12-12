@@ -64,7 +64,7 @@ public class TransactionLedgerReader {
     if (StringUtils.hasText(category)) {
       spec =
           spec.and((root, query, cb) ->
-              cb.equal(cb.lower(root.get("category")), category.toLowerCase(Locale.ROOT)));
+              cb.equal(cb.lower(cb.trim(root.<String>get("category"))), category.toLowerCase(Locale.ROOT)));
     }
 
     String budgetId = normalizeOptional(params.budgetId());
@@ -134,6 +134,9 @@ public class TransactionLedgerReader {
 
   private Specification<Transaction> ledgerKindMatches(String ledgerKind) {
     return switch (ledgerKind) {
+      case "spending" ->
+          (root, query, cb) -> cb.and(cb.isFalse(root.get("transfer")),
+              cb.equal(root.get("type"), TransactionType.EXPENSE));
       case "income" ->
           (root, query, cb) ->
               cb.and(
@@ -153,7 +156,7 @@ public class TransactionLedgerReader {
             cb.and(
                 cb.isFalse(root.get("transfer")),
                 cb.or(
-                    cb.like(cb.lower(root.get("category")), legacyDescription),
+                    cb.like(cb.lower(cb.trim(root.<String>get("category"))), legacyDescription),
                     cb.like(cb.lower(root.get("name")), legacyDescription))));
   }
 

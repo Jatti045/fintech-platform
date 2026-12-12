@@ -1,6 +1,8 @@
 import FundleafLoader from "@/components/brand/FundleafLoader";
+import LedgerTools from "@/components/transaction/LedgerTools";
+import { sessionGeneration } from "@/utils/session";
 import React from "react";
-import { RefreshControl, SectionList, View } from "react-native";
+import { RefreshControl, SectionList, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BRAND } from "@/constants/ThemePalettes";
 import { useTheme } from "@/hooks/useRedux";
@@ -30,6 +32,7 @@ export default function TransactionScreen() {
   const { THEME } = useTheme();
 
   const {
+    spending, budgets,
     displayTransactions,
     categories,
     categoriesLoading,
@@ -71,6 +74,7 @@ export default function TransactionScreen() {
     loaderMessage,
   } = useTransactionScreen();
 
+  const [tool, setTool] = React.useState<"review" | "export" | null>(null);
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -139,6 +143,18 @@ export default function TransactionScreen() {
                 <AddNewTransactionButton setOpenSheet={setOpenSheet} compact />
               }
             />
+            <View style={{flexDirection: "row", flexWrap: "wrap", gap: 18}}>
+              {(["review","export"] as const).map(mode => (
+                <TouchableOpacity key={mode} accessibilityRole="button" onPress={() => setTool(mode)}
+                  style={{minHeight: BRAND.touchTarget, justifyContent: "center"}}>
+                  <Text style={{color: THEME.primary}}>{mode === "review" ? "Review imports" : "Export CSV"}</Text>
+                </TouchableOpacity>
+              ))}
+              {spending && <TouchableOpacity accessibilityRole="button" onPress={clearFilters}
+                style={{minHeight: BRAND.touchTarget, justifyContent: "center"}}>
+                <Text style={{color: THEME.primary}}>{spending.label} spending · Clear</Text>
+              </TouchableOpacity>}
+            </View>
             <BankImportProgress ledgerReady={ledgerReady} ledgerError={ledgerError} onRefresh={onRefresh} />
             <LastSynced />
           </View>
@@ -146,6 +162,8 @@ export default function TransactionScreen() {
       />
 
       {/* Create / Edit modal — self-contained via useTransactionOperations */}
+      {tool && <LedgerTools key={`${sessionGeneration()}-${year}-${month}`} mode={tool}
+        budgets={budgets} month={month} year={year} close={() => setTool(null)} />}
       <TransactionModal
         openSheet={openSheet}
         setOpenSheet={setOpenSheet}
