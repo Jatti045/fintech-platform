@@ -26,3 +26,5 @@ TZ=UTC TypeScript, Expo lint and Jest passed (71 suites, 692 tests). Budget test
 ## Independent review and disposition
 
 See PR for exact-head review and CI. Pending at submission.
+
+Review found an initial historical date regression. Restored the original in-bounds date and added direct create/edit/create coverage for date, dirty state, amount and currency. UTC TypeScript, lint and 693 Jest tests passed.

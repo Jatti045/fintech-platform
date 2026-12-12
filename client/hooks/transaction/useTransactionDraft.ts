@@ -58,7 +58,12 @@ export function useTransactionDraft(openSheet: boolean, editingTransaction: any,
     });
     setTxCurrency(row?.originalCurrency || row?.baseCurrency || userCurrency);
     setType(row?.type === TransactionType.INCOME ? TransactionType.INCOME : TransactionType.EXPENSE);
-    setTxDate(row?.date ? new Date(row.date) : new Date(Math.min(latest, Math.max(earliest, Date.now()))));
+    setTxDate(current => {
+      if (!openSheet) return new Date();
+      if (row?.date) return new Date(row.date);
+      if (prior === null && current.getTime() >= earliest && current.getTime() <= latest) return current;
+      return new Date(Math.min(latest, Math.max(earliest, Date.now())));
+    });
     if (!openSheet) onClose?.();
   }, [openSheet, editingTransaction, earliest, latest, clearCreateSubmission, onClose,
     setTxName, setTxAmount, setTxSelectedCategoryAndId, setTxDate, setTxCurrency, setType, userCurrency]);
