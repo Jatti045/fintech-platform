@@ -52,6 +52,7 @@ export default function TransactionScreen() {
     maxAmount,
     setMaxAmount,
     clearFilters,
+    amountFilterError,
     sectionsWithTotals,
     keyExtractor,
     renderSectionHeader,
@@ -133,6 +134,7 @@ export default function TransactionScreen() {
               maxAmount={maxAmount}
               onMaxAmountChange={setMaxAmount}
               onClearFilters={clearFilters}
+              amountFilterError={amountFilterError}
               createAction={
                 <AddNewTransactionButton setOpenSheet={setOpenSheet} compact />
               }

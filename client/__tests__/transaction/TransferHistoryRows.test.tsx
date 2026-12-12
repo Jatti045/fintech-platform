@@ -39,7 +39,7 @@ test("repayments stay in history and only appear in their directional transfer f
 
   let result!: ReturnType<typeof useTransactionFilters>;
   function Ledger({ category }: { category: string }) {
-    result = useTransactionFilters(rows, [], { filterCategoryId: category, minAmount: "", maxAmount: "" });
+    result = useTransactionFilters(rows, [], { filterCategoryId: category, minAmount: null, maxAmount: null });
     return null;
   }
   let tree!: renderer.ReactTestRenderer;
