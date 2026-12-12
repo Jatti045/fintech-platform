@@ -1,36 +1,26 @@
 package com.fintechapp.fintech_api.ledger.adapters.query;
 
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
-import com.fintechapp.fintech_api.dto.transaction.UpdateTransactionRequest;
+import com.fintechapp.fintech_api.ledger.application.ApplyImportReview;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.HashSet;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Coordinates bounded owner reads and applies the existing single-row write in one transaction. */
-public class LedgerTools {
-  public interface Editor {
-    void update(AuthenticatedUser actor, String id, UpdateTransactionRequest request);
-  }
-
+/** Provides the bounded ledger reads and the review use case's database operations. */
+public class LedgerTools implements ApplyImportReview.Store {
   public record Candidate(String id, String revision, String name, Instant date, double amount,
       String currency, String category, String budgetId, String budget) {}
-  public record Selection(String id, String revision) {}
-  public record Review(LocalDate month, String budgetId, String category, List<Selection> rows) {}
 
   private final JdbcTemplate jdbc;
-  private final Editor editor;
 
-  public LedgerTools(JdbcTemplate jdbc, Editor editor) {
+  public LedgerTools(JdbcTemplate jdbc) {
     this.jdbc = jdbc;
-    this.editor = editor;
   }
 
   private static Timestamp start(LocalDate day) {
@@ -48,12 +38,12 @@ public class LedgerTools {
     return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid ledger selection");
   }
 
-  private static ResponseStatusException changed() {
-    return new ResponseStatusException(HttpStatus.CONFLICT, "Refresh the review before applying");
-  }
-
   public List<Candidate> candidates(AuthenticatedUser actor, LocalDate month) {
     if (month == null || month.getDayOfMonth() != 1) throw invalid();
+    return candidates(owner(actor), month);
+  }
+
+  private List<Candidate> candidates(String ownerId, LocalDate month) {
     return jdbc.query("""
         SELECT t.id,t.xmin::text AS revision,t.name,t.transaction_date,t.amount,t.base_currency,
                t.category,t.budget_id,b.category AS budget
@@ -71,33 +61,29 @@ public class LedgerTools {
             rs.getString("name"), rs.getTimestamp("transaction_date").toInstant(),
             rs.getDouble("amount"), rs.getString("base_currency"), rs.getString("category"),
             rs.getString("budget_id"), rs.getString("budget")),
-        owner(actor), start(month), start(month.plusMonths(1)));
+        ownerId, start(month), start(month.plusMonths(1)));
   }
 
-  @Transactional
-  public void apply(AuthenticatedUser actor, Review request) {
-    String user = owner(actor);
-    if (request == null || request.rows() == null || request.rows().isEmpty()
-        || request.rows().size() > 25 || request.month() == null || request.budgetId() == null
-        || request.category() == null || request.category().isBlank()) throw invalid();
-    if (jdbc.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE", String.class, user).isEmpty())
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-    var month = request.month();
-    if (jdbc.queryForList("""
+  @Override
+  public boolean lockOwner(String ownerId) {
+    return !jdbc.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE", String.class, ownerId)
+        .isEmpty();
+  }
+
+  @Override
+  public boolean lockDestination(String ownerId, LocalDate month, String budgetId, String category) {
+    return !jdbc.queryForList("""
         SELECT id FROM budgets WHERE user_id=? AND id=? AND category=? AND date>=? AND date<?
         FOR UPDATE
-        """, String.class, user, request.budgetId(), request.category(), start(month),
-        start(month.plusMonths(1))).isEmpty()) throw changed();
-    var eligible = candidates(actor, month);
-    var ids = new HashSet<String>();
-    for (var row : request.rows()) {
-      if (row == null || !ids.add(row.id())) throw invalid();
-      if (eligible.stream().noneMatch(c -> c.id().equals(row.id())
-          && c.revision().equals(row.revision()))) throw changed();
-    }
-    var edit = new UpdateTransactionRequest(null, null, request.category(), null, null, null,
-        request.budgetId(), null, null, null);
-    for (var row : request.rows()) editor.update(actor, row.id(), edit);
+        """, String.class, ownerId, budgetId, category, start(month), start(month.plusMonths(1)))
+        .isEmpty();
+  }
+
+  @Override
+  public List<ApplyImportReview.Selection> eligibleSelections(String ownerId, LocalDate month) {
+    return candidates(ownerId, month).stream()
+        .map(row -> new ApplyImportReview.Selection(row.id(), row.revision()))
+        .toList();
   }
 
   public String export(AuthenticatedUser actor, LocalDate from, LocalDate through) {

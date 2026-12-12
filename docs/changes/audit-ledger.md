@@ -37,4 +37,11 @@ Integration with main at c1050fb preserves the budget report fixtures from #75 a
 
 ## Independent review and disposition
 
-See PR for exact-head review and CI. Pending at submission.
+Review at da7d99a found that the JDBC query adapter owned bulk-review authorization,
+selection checks and write orchestration. ApplyImportReview now owns the policy and
+its contracts. LedgerTools supplies the same owner-scoped SQL and LedgerImportReview
+keeps validation and existing transaction edits in one Spring transaction. The HTTP
+adapter still maps invalid, stale and unauthenticated requests to 400, 409 and 401.
+Seven local use-case checks passed with Java 17 source and target settings, including
+owner and destination rejection, stale or duplicate rows, and validation before edits.
+See PR for the follow-up verification and exact-head review.
