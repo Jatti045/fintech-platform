@@ -4,7 +4,7 @@
 // bank-connections screen. Item state is fetched from the backend rather than
 // held in memory, so banner visibility stays correct across syncs/webhooks.
 
-import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { createAsyncThunk, createSlice, PayloadAction, type ThunkDispatch, type UnknownAction } from "@reduxjs/toolkit";
 import api from "@/store/api/apiSlice";
 import { plaidAPI } from "@/api/plaid";
 import type { IPlaidItem, PlaidItemStatus } from "@/types/plaid/types";
@@ -37,7 +37,7 @@ const initialState: PlaidState = {
 };
 
 /** Refreshes the user's linked bank connections (status, sync health). */
-export const fetchPlaidItems = createAsyncThunk(
+const fetchItemsRequest = createAsyncThunk(
   "plaid/fetchItems",
   async (_, { rejectWithValue, getState, dispatch, requestId }) => {
     const generation = sessionGeneration();
@@ -56,7 +56,41 @@ export const fetchPlaidItems = createAsyncThunk(
       );
     }
   },
+
 );
+
+type StatusDispatch = ThunkDispatch<unknown, unknown, UnknownAction>;
+type StatusRequest = ReturnType<ReturnType<typeof fetchItemsRequest>>;
+const activeStatusRequests = new WeakMap<StatusDispatch, {
+  generation: number;
+  request: StatusRequest;
+}>();
+
+/** Shares an in-flight status read. A completed bank mutation requests a new read after it. */
+const fetchPlaidItemsOnce = () => async (dispatch: StatusDispatch) => {
+  const generation = sessionGeneration();
+  const active = activeStatusRequests.get(dispatch);
+  if (active?.generation === generation) return active.request;
+
+  const request = dispatch(fetchItemsRequest());
+  activeStatusRequests.set(dispatch, { generation, request });
+  try {
+    return await request;
+  } finally {
+    if (activeStatusRequests.get(dispatch)?.request === request) activeStatusRequests.delete(dispatch);
+  }
+};
+
+export const fetchPlaidItems = (options?: { afterMutation: true }) =>
+  async (dispatch: StatusDispatch) => {
+    const generation = sessionGeneration();
+    const active = activeStatusRequests.get(dispatch);
+    if (options?.afterMutation && active?.generation === generation) {
+      const result = await active.request;
+      if (generation !== sessionGeneration()) return result;
+    }
+    return dispatch(fetchPlaidItemsOnce());
+  };
 
 /** Marks an item ACTIVE again after the user completes update mode. */
 export const completeReauth = createAsyncThunk(
@@ -111,12 +145,12 @@ const plaidSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchPlaidItems.pending, (state, action) => {
+      .addCase(fetchItemsRequest.pending, (state, action) => {
         state.fetchRequestId = action.meta.requestId;
         state.isLoading = true;
         state.error = null;
       })
-      .addCase(fetchPlaidItems.fulfilled, (state, action) => {
+      .addCase(fetchItemsRequest.fulfilled, (state, action) => {
         if (state.fetchRequestId !== action.meta.requestId) return;
         state.fetchRequestId = null;
         state.isLoading = false;
@@ -131,7 +165,7 @@ const plaidSlice = createSlice({
           state.reauthingItemId = null;
         }
       })
-      .addCase(fetchPlaidItems.rejected, (state, action) => {
+      .addCase(fetchItemsRequest.rejected, (state, action) => {
         if (state.fetchRequestId !== action.meta.requestId) return;
         state.fetchRequestId = null;
         state.isLoading = false;

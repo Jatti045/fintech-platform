@@ -59,6 +59,8 @@ export default function FilterTransaction({
     }
     return [
       { id: "all", category: "All Categories" },
+      { id: "transfer_in", category: "Incoming transfers" },
+      { id: "transfer_out", category: "Outgoing transfers" },
       ...[...names.entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([key, category]) => ({
@@ -270,7 +272,7 @@ export default function FilterTransaction({
         )}
         {!categoriesLoading &&
           !categoriesError &&
-          categoryOptions.length === 1 && (
+          categoryOptions.length === 3 && (
             <Text style={{ color: THEME.textSecondary }}>
               No categories for this month yet
             </Text>

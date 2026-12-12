@@ -26,6 +26,7 @@ import com.fintechapp.fintech_api.dto.transaction.TransactionQueryParams;
 import com.fintechapp.fintech_api.dto.transaction.TransactionsResponse;
 import com.fintechapp.fintech_api.dto.transaction.UpdateTransactionRequest;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
+import com.fintechapp.fintech_api.ledger.adapters.query.TransactionLedgerReader;
 import com.fintechapp.fintech_api.service.TransactionService;
 
 @RestController
@@ -36,8 +37,12 @@ public class TransactionController {
     private com.fintechapp.fintech_api.service.CategorizationRuleService rules;
     private final TransactionService transactionService;
 
-    public TransactionController(TransactionService transactionService) {
+    private final TransactionLedgerReader ledgerReader;
+
+    public TransactionController(
+            TransactionService transactionService, TransactionLedgerReader ledgerReader) {
         this.transactionService = transactionService;
+        this.ledgerReader = ledgerReader;
     }
 
     @GetMapping
@@ -54,8 +59,9 @@ public class TransactionController {
             @RequestParam(required = false) String budgetId,
             @RequestParam(required = false) String searchQuery,
             @RequestParam(required = false) String minAmount,
-            @RequestParam(required = false) String maxAmount) {
-        return transactionService.getTransactions(
+            @RequestParam(required = false) String maxAmount,
+            @RequestParam(required = false) String ledgerKind) {
+        return ledgerReader.getTransactions(
                 authenticatedUser,
                 new TransactionQueryParams(
                         page,
@@ -69,7 +75,8 @@ public class TransactionController {
                         budgetId,
                         searchQuery,
                         minAmount,
-                        maxAmount));
+                        maxAmount,
+                        ledgerKind));
     }
 
     @PostMapping

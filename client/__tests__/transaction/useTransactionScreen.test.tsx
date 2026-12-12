@@ -677,6 +677,35 @@ describe("useTransactionScreen", () => {
     });
   });
 
+  it("awaits pull-to-refresh from a later page and discards a late append", async () => {
+    const { captured, store } = await setup();
+    mockedTxFetch.mockResolvedValueOnce(txEnvelope([makeTx()], { hasNextPage: true }));
+    await renderer.act(async () => { await captured.current!.onRefresh(); });
+    const later = gatedResponse(txEnvelope([makeTx({ id: "removed" })], { currentPage: 2 }));
+    mockedTxFetch.mockReturnValueOnce(later.promise);
+    renderer.act(() => captured.current!.listFooter.props.onLoadMore());
+    await until(() => txQueries(store).some((query) => query.status === "pending"));
+
+    const first = gatedResponse(txEnvelope([makeTx({ id: "current" })]));
+    mockedTxFetch.mockReturnValueOnce(first.promise);
+    let refreshed = false;
+    let refreshRequest!: Promise<void>;
+    renderer.act(() => {
+      refreshRequest = captured.current!.onRefresh().then(() => { refreshed = true; });
+    });
+    await until(() => mockedTxFetch.mock.lastCall?.[0].page === 1);
+    expect(refreshed).toBe(false);
+    expect(captured.current!.refreshing).toBe(true);
+    await renderer.act(async () => {
+      first.resolve(txEnvelope([makeTx({ id: "current" })]));
+      await refreshRequest;
+      later.resolve(txEnvelope([makeTx({ id: "removed" })], { currentPage: 2 }));
+    });
+    await until(() => captured.current!.displayTransactions[0]?.id === "current");
+    expect(captured.current!.displayTransactions.map((row) => row.id)).toEqual(["current"]);
+    expect(captured.current!.refreshing).toBe(false);
+  });
+
   it("collapses accumulated pages to an authoritative page 1 after a mutation settles", async () => {
     const { captured, store } = await setup();
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import type { ITransaction } from "@/types/transaction/types";
 
 /**
@@ -9,18 +9,11 @@ export function useTransactionDisplayAmounts(
   transactions: ITransaction[],
   _activeCurrency: string,
 ) {
-  const [displayTransactions, setDisplayTransactions] =
-    useState<ITransaction[]>(transactions);
-
-  useEffect(() => {
-    const mapped = transactions.map((tx) => ({
-      ...tx,
-      // Use persisted values from the backend snapshot; no runtime conversion.
-      displayAmount: Number(tx.amount || 0),
-      displayCurrency: (tx.baseCurrency || "USD").toUpperCase(),
-    }));
-    setDisplayTransactions(mapped);
-  }, [transactions]);
+  const displayTransactions = useMemo(() => transactions.map((tx) => ({
+    ...tx,
+    displayAmount: Number(tx.amount || 0),
+    displayCurrency: (tx.baseCurrency || "USD").toUpperCase(),
+  })), [transactions]);
 
   return { displayTransactions };
 }

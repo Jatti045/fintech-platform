@@ -966,7 +966,12 @@ describe("Cache behavior — RTK Query invariants", () => {
 });
 
 
-it("does not overwrite the unfiltered cold-start cache with a category-only feed", async () => {
+it.each([
+  { category: "Food" },
+  { ledgerKind: "income" },
+  { ledgerKind: "transfer_in" },
+  { ledgerKind: "transfer_out" },
+] as const)("keeps filtered feeds out of the default offline snapshot: %j", async (filter) => {
   const userId = "category-cache-test";
   await establishSession("test-token", { id: userId });
   const store = configureStore({
@@ -975,7 +980,7 @@ it("does not overwrite the unfiltered cold-start cache with a category-only feed
   });
   mockedTxFetch.mockResolvedValue({ success: true, data: txEnvelope([{ id: "filtered", category: "Food", amount: 10 }]) });
   const request = store.dispatch(api.endpoints.getTransactions.initiate({
-    ...defaultTransactionArgs(1, 2026), category: "Food",
+    ...defaultTransactionArgs(1, 2026), ...filter,
   }));
   await request;
   await new Promise((resolve) => setTimeout(resolve, 10));

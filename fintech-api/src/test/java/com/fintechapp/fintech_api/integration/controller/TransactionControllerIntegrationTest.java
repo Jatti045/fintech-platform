@@ -381,6 +381,91 @@ class TransactionControllerIntegrationTest extends BaseIntegrationTest {
         .andExpect(jsonPath("$.data.spendingInsight").doesNotExist());
   }
 
+  @Test
+  void ledgerKindsFilterBeforeCountAndPagingWithoutChangingLegacyType() throws Exception {
+    User owner = createUser("ledger-owner@example.com", "Password123!", "ledger-owner");
+    User other = createUser("ledger-other@example.com", "Password123!", "ledger-other");
+    Instant start = Instant.parse("2026-03-01T00:00:00Z");
+    createTransaction(owner, null, "Salary", start, "Income", TransactionType.INCOME, 100);
+    createTransaction(other, null, "Other salary", start, "Income", TransactionType.INCOME, 100);
+    var inbound =
+        createTransaction(
+            owner,
+            null,
+            "Inbound movement",
+            start.plusSeconds(1),
+            "Movement",
+            TransactionType.INCOME,
+            20);
+    inbound.setTransfer(true);
+    var outbound =
+        createTransaction(
+            owner,
+            null,
+            "Outbound movement",
+            start.plusSeconds(2),
+            "Movement",
+            TransactionType.EXPENSE,
+            20);
+    outbound.setTransfer(true);
+    createTransaction(
+        owner,
+        null,
+        "Legacy transfer out",
+        start.plusSeconds(3),
+        "Movement",
+        TransactionType.EXPENSE,
+        10);
+    for (int index = 4; index < 46; index++) {
+      createTransaction(
+          owner,
+          null,
+          "Purchase " + index,
+          start.plusSeconds(index),
+          "Food",
+          TransactionType.EXPENSE,
+          5);
+    }
+
+    mockMvc
+        .perform(
+            get("/api/transactions")
+                .header(authHeaderName(), authHeader(owner))
+                .param("ledgerKind", "income"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.transaction", hasSize(1)))
+        .andExpect(jsonPath("$.data.transaction[0].name").value("Salary"))
+        .andExpect(jsonPath("$.data.pagination.totalCount").value(1));
+
+    mockMvc
+        .perform(
+            get("/api/transactions")
+                .header(authHeaderName(), authHeader(owner))
+                .param("ledgerKind", "transfer_in"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.transaction", hasSize(1)))
+        .andExpect(jsonPath("$.data.transaction[0].name").value("Inbound movement"));
+
+    mockMvc
+        .perform(
+            get("/api/transactions")
+                .header(authHeaderName(), authHeader(owner))
+                .param("ledgerKind", "transfer_out")
+                .param("limit", "1")
+                .param("page", "2"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.transaction[0].name").value("Outbound movement"))
+        .andExpect(jsonPath("$.data.pagination.totalCount").value(2));
+
+    mockMvc
+        .perform(
+            get("/api/transactions")
+                .header(authHeaderName(), authHeader(owner))
+                .param("type", "INCOME"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.pagination.totalCount").value(2));
+  }
+
   // Asserts get transactions endpoint rejects unauthenticated access.
   @Test
   void getTransactions_noToken_returnsUnauthorized() throws Exception {

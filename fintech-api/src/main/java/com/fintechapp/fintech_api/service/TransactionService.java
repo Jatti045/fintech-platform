@@ -5,7 +5,6 @@ import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.transaction.CreateTransactionRequest;
 import com.fintechapp.fintech_api.dto.transaction.DeleteTransactionResponse;
 import com.fintechapp.fintech_api.dto.transaction.TransactionDataResponse;
-import com.fintechapp.fintech_api.dto.transaction.TransactionQueryParams;
 import com.fintechapp.fintech_api.dto.transaction.TransactionsResponse;
 import com.fintechapp.fintech_api.dto.transaction.UpdateTransactionRequest;
 import com.fintechapp.fintech_api.model.Budget;
@@ -18,18 +17,12 @@ import com.fintechapp.fintech_api.repository.TransactionSubmissionRepository;
 import com.fintechapp.fintech_api.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.persistence.criteria.Predicate;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,9 +35,6 @@ public class TransactionService {
   @org.springframework.beans.factory.annotation.Autowired
   private TransactionClassificationService classification;
 
-  private static final int DEFAULT_PAGE = 1;
-  private static final int DEFAULT_LIMIT = 20;
-  private static final int MAX_LIMIT = 20;
   private static final String DEFAULT_BASE_CURRENCY = "USD";
 
   private final BudgetRepository budgetRepository;
@@ -89,98 +79,6 @@ public class TransactionService {
     this.currencyConversionService = currencyConversionService;
     this.transferReconciliation = transferReconciliation;
     this.submissions = submissions;
-  }
-
-  /**
-   * Returns paginated transactions for the authenticated user with optional filters. Financial
-   * aggregates are handled by {@link FinancialSummaryService}.
-   */
-  @Transactional(readOnly = true)
-  public TransactionsResponse getTransactions(
-      AuthenticatedUser authenticatedUser, TransactionQueryParams params) {
-    String userId = requireUserId(authenticatedUser);
-
-    int pageNum = normalizePage(params.page());
-    int limitNum = normalizeLimit(params.limit());
-
-    Specification<Transaction> spec = Specification.where(userIdEquals(userId));
-
-    String normalizedType = normalizeOptional(params.type());
-    if (StringUtils.hasText(normalizedType)) {
-      TransactionType transactionType = parseType(normalizedType);
-      spec = spec.and(typeEquals(transactionType));
-    }
-
-    String category = normalizeOptional(params.category());
-    if (StringUtils.hasText(category)) {
-      spec =
-          spec.and((root, query, cb) ->
-              cb.equal(cb.lower(root.get("category")), category.toLowerCase(Locale.ROOT)));
-    }
-
-    String budgetId = normalizeOptional(params.budgetId());
-    if (StringUtils.hasText(budgetId)) {
-      spec = spec.and((root, query, cb) -> cb.equal(root.get("budget").get("id"), budgetId));
-    }
-
-    spec = applyCurrentMonthYearFilter(spec, params.currentMonth(), params.currentYear());
-
-    Instant startDateInstant = parseStartDate(params.startDate());
-    if (startDateInstant != null) {
-      spec =
-          spec.and(
-              (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("date"), startDateInstant));
-    }
-
-    DateBoundary endBoundary = parseEndDate(params.endDate());
-    if (endBoundary != null) {
-      if (endBoundary.isDateOnly()) {
-        spec = spec.and((root, query, cb) -> cb.lessThan(root.get("date"), endBoundary.instant()));
-      } else {
-        spec =
-            spec.and(
-                (root, query, cb) -> cb.lessThanOrEqualTo(root.get("date"), endBoundary.instant()));
-      }
-    }
-
-    Double minAmount = parseDouble(params.minAmount(), "minAmount");
-    if (minAmount != null) {
-      spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("amount"), minAmount));
-    }
-
-    Double maxAmount = parseDouble(params.maxAmount(), "maxAmount");
-    if (maxAmount != null) {
-      spec = spec.and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("amount"), maxAmount));
-    }
-
-    String searchQuery = normalizeOptional(params.searchQuery());
-    if (StringUtils.hasText(searchQuery)) {
-      spec = spec.and(searchMatches(searchQuery));
-    }
-
-    PageRequest pageRequest =
-        PageRequest.of(pageNum - 1, limitNum, Sort.by(Sort.Direction.DESC, "date", "id"));
-    Page<Transaction> page = transactionRepository.findAll(spec, pageRequest);
-    List<Transaction> transactions = page.getContent();
-    long totalCount = page.getTotalElements();
-
-    int totalPages = (int) Math.ceil(totalCount / (double) limitNum);
-
-    TransactionsResponse.Data data =
-        new TransactionsResponse.Data(
-            transactions.stream().map(this::toItem).toList(),
-            new TransactionsResponse.Pagination(
-                pageNum, totalPages, totalCount, pageNum < totalPages, pageNum > 1, limitNum),
-            new TransactionsResponse.Filters(
-                normalizedType,
-                category,
-                normalizeOptional(params.startDate()),
-                normalizeOptional(params.endDate()),
-                budgetId,
-                minAmount,
-                maxAmount));
-
-    return new TransactionsResponse(true, "Transactions retrieved successfully", data);
   }
 
   /** Creates a transaction and updates related budget aggregates atomically. */
@@ -657,7 +555,8 @@ public class TransactionService {
         new TransactionDataResponse.Data(toItem(updated)));
   }
 
-  private TransactionsResponse.TransactionItem toItem(Transaction transaction) {
+  /** Shared response projection while legacy transaction writes still use this DTO. */
+  public static TransactionsResponse.TransactionItem toItem(Transaction transaction) {
     Budget budget = transaction.getBudget();
 
     TransactionsResponse.BudgetInfo budgetInfo =
@@ -723,72 +622,11 @@ public class TransactionService {
         transaction.isCreditCardPayment());
   }
 
-  private Specification<Transaction> userIdEquals(String userId) {
-    return (root, query, cb) -> cb.equal(root.get("user").get("id"), userId);
-  }
-
-  private Specification<Transaction> typeEquals(TransactionType type) {
-    return (root, query, cb) -> cb.equal(root.get("type"), type);
-  }
-
-  private Specification<Transaction> searchMatches(String rawSearchQuery) {
-    String search = "%" + rawSearchQuery.toLowerCase(Locale.ROOT) + "%";
-    return (root, query, cb) -> {
-      Predicate nameMatch = cb.like(cb.lower(root.get("name")), search);
-      Predicate descriptionMatch =
-          cb.like(cb.lower(cb.coalesce(root.get("description"), "")), search);
-      return cb.or(nameMatch, descriptionMatch);
-    };
-  }
-
-  private Specification<Transaction> applyCurrentMonthYearFilter(
-      Specification<Transaction> base, String currentMonthRaw, String currentYearRaw) {
-    if (currentMonthRaw == null || currentYearRaw == null) {
-      return base;
-    }
-
-    Integer month = parseInteger(currentMonthRaw);
-    Integer year = parseInteger(currentYearRaw);
-    if (month == null || year == null || month < 0 || month > 11 || year <= 0) {
-      return base;
-    }
-
-    Instant from = LocalDate.of(year, month + 1, 1).atStartOfDay().toInstant(ZoneOffset.UTC);
-    Instant to =
-        LocalDate.of(year, month + 1, 1).plusMonths(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-
-    return base.and((root, query, cb) ->
-        cb.and(cb.greaterThanOrEqualTo(root.get("date"), from), cb.lessThan(root.get("date"), to)));
-  }
-
   private String requireUserId(AuthenticatedUser authenticatedUser) {
     if (authenticatedUser == null || !StringUtils.hasText(authenticatedUser.userId())) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not authenticated");
     }
     return authenticatedUser.userId();
-  }
-
-  private int normalizePage(String rawPage) {
-    Integer parsed = parseInteger(rawPage);
-    return Math.max(DEFAULT_PAGE, parsed == null ? DEFAULT_PAGE : parsed);
-  }
-
-  private int normalizeLimit(String rawLimit) {
-    Integer parsed = parseInteger(rawLimit);
-    int candidate = parsed == null ? DEFAULT_LIMIT : parsed;
-    return Math.min(MAX_LIMIT, Math.max(1, candidate));
-  }
-
-  private Integer parseInteger(String raw) {
-    if (!StringUtils.hasText(raw)) {
-      return null;
-    }
-
-    try {
-      return Integer.parseInt(raw.trim());
-    } catch (NumberFormatException ignored) {
-      return null;
-    }
   }
 
   private TransactionType parseType(String rawType) {
@@ -822,71 +660,6 @@ public class TransactionService {
     }
 
     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid date format");
-  }
-
-  private record DateBoundary(Instant instant, boolean isDateOnly) {}
-
-  private Instant parseStartDate(String rawDate) {
-    if (!StringUtils.hasText(rawDate)) {
-      return null;
-    }
-
-    String normalized = rawDate.trim();
-    try {
-      return Instant.parse(normalized);
-    } catch (Exception ignored) {
-    }
-
-    try {
-      return LocalDate.parse(normalized).atStartOfDay().toInstant(ZoneOffset.UTC);
-    } catch (Exception ignored) {
-    }
-
-    try {
-      return LocalDateTime.parse(normalized).toInstant(ZoneOffset.UTC);
-    } catch (Exception ignored) {
-    }
-
-    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid startDate format");
-  }
-
-  private DateBoundary parseEndDate(String rawDate) {
-    if (!StringUtils.hasText(rawDate)) {
-      return null;
-    }
-
-    String normalized = rawDate.trim();
-    if (normalized.contains("T")) {
-      try {
-        return new DateBoundary(Instant.parse(normalized), false);
-      } catch (Exception ignored) {
-      }
-
-      try {
-        return new DateBoundary(LocalDateTime.parse(normalized).toInstant(ZoneOffset.UTC), false);
-      } catch (Exception ignored) {
-      }
-    } else {
-      try {
-        LocalDate date = LocalDate.parse(normalized);
-        return new DateBoundary(date.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC), true);
-      } catch (Exception ignored) {
-      }
-    }
-
-    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid endDate format");
-  }
-
-  private Double parseDouble(String raw, String paramName) {
-    if (!StringUtils.hasText(raw)) {
-      return null;
-    }
-
-    try {
-      return Double.parseDouble(raw.trim());
-    } catch (NumberFormatException ex) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid " + paramName + " format");
-    }
   }
 
   private Instant monthStart(int year, int month) {
