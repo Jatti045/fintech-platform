@@ -27,7 +27,7 @@ public class FinancialSummaryService {
      *
      * @param month zero-based month index (0 = January)
      */
-    @Cacheable(cacheNames = CacheConfig.FINANCIAL_SUMMARY_CACHE,
+    @Cacheable(sync = true, cacheNames = CacheConfig.FINANCIAL_SUMMARY_CACHE,
             key = "#authenticatedUser?.userId() + ':' + #year + ':' + #month")
     public FinancialSummaryData resolveForAuthenticatedUser(
             AuthenticatedUser authenticatedUser,

@@ -65,8 +65,8 @@ class DatabaseMigrationsIntegrationTest {
             .toList();
     assertTrue(applied.indexOf("15") >= 0);
     assertEquals("15.1", applied.get(applied.indexOf("15") + 1));
-    assertEquals("35", applied.get(applied.size() - 1));
-    assertEquals(1, applied.stream().filter("35"::equals).count());
+    assertEquals("36", applied.get(applied.size() - 1));
+    assertEquals(1, applied.stream().filter("36"::equals).count());
     jdbc.update(
         "INSERT INTO "
             + schema
@@ -83,6 +83,29 @@ class DatabaseMigrationsIntegrationTest {
         jdbc.queryForObject(
             "SELECT count(*) FROM " + schema + ".flyway_schema_history WHERE version IS NOT NULL",
             Integer.class));
+  }
+
+  @Test
+  void budgetOwnershipUpgradeRefusesMismatchesAndPreservesNullableLinks() {
+    configuration().target("35").load().migrate();
+    jdbc.update("INSERT INTO " + schema + ".users(id,email,password,username) VALUES "
+        + "('a','a@example.invalid','fixture','a'),('b','b@example.invalid','fixture','b')");
+    jdbc.update("INSERT INTO " + schema + ".budgets(id,user_id,date,category,budget_limit,spent,is_auto_created)"
+        + " VALUES ('food','a','2026-01-01','Food',100,0,false)");
+    String insert = "INSERT INTO " + schema
+        + ".transactions(id,user_id,budget_id,transaction_date,name,category,type,amount)"
+        + " VALUES (?,?,'food','2026-01-03','Cafe','Food','EXPENSE',1)";
+    jdbc.update(insert, "bad", "b");
+    assertThrows(org.flywaydb.core.api.FlywayException.class, () -> configuration().load().migrate());
+    jdbc.update("UPDATE " + schema + ".transactions SET budget_id=NULL WHERE id='bad'");
+    configuration().load().migrate();
+    jdbc.update(insert, "ok", "a");
+    assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+        () -> jdbc.update(insert, "bad2", "b"));
+    String delete = "DELETE FROM " + schema + ".budgets WHERE id='food'";
+    assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update(delete));
+    jdbc.update("DELETE FROM " + schema + ".transactions WHERE id='ok'");
+    assertEquals(1, jdbc.update(delete));
   }
 
   @Test
@@ -198,8 +221,8 @@ class DatabaseMigrationsIntegrationTest {
     assertThrows(
         IllegalStateException.class,
         () -> strategy.databaseMigrationStrategy(false, "31").migrate(flyway));
-    assertEquals(4, flyway.migrate().migrationsExecuted);
-    assertEquals("35", flyway.info().current().getVersion().getVersion());
+    assertEquals(5, flyway.migrate().migrationsExecuted);
+    assertEquals("36", flyway.info().current().getVersion().getVersion());
     strategy.databaseMigrationStrategy(false, "").migrate(flyway);
   }
 
@@ -207,7 +230,7 @@ class DatabaseMigrationsIntegrationTest {
   void baselineOnlyLedgerRequiresExplicitApprovalOfItsVersion() {
     configuration().load().migrate();
     jdbc.execute("DROP TABLE " + schema + ".flyway_schema_history");
-    var flyway = configuration().baselineVersion("35").load();
+    var flyway = configuration().baselineVersion("36").load();
     flyway.baseline();
     assertThrows(
         IllegalStateException.class,
@@ -215,7 +238,7 @@ class DatabaseMigrationsIntegrationTest {
     assertThrows(
         IllegalStateException.class,
         () -> strategy.databaseMigrationStrategy(false, "34").migrate(flyway));
-    strategy.databaseMigrationStrategy(false, "35").migrate(flyway);
+    strategy.databaseMigrationStrategy(false, "36").migrate(flyway);
     assertEquals(
         1,
         jdbc.queryForObject(

@@ -59,6 +59,32 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
   @Autowired private TransactionTemplate transactionTemplate;
   @MockitoSpyBean private FinancialReportService reports;
 
+  @Autowired private org.springframework.cache.CacheManager cacheManager;
+  @Autowired private com.fintechapp.fintech_api.service.FinancialCacheInvalidator invalidator;
+
+  @Test
+  void commitBetweenReadAndPublicationFencesLateFillEvenOnRegionInvalidation() {
+    var owner = createUser("cache-fence@example.invalid", "Password123!", "cache-fence");
+    var cache = cacheManager.getCache(CacheConfig.FINANCIAL_SUMMARY_CACHE);
+    String key = owner.getId() + ":" + currentYear() + ":" + currentMonthIndex();
+    String path = CacheConfig.FINANCIAL_SUMMARY_CACHE + "::" + key;
+    var before = new com.fintechapp.fintech_api.dto.financialSummary.FinancialSummaryResponse
+        .FinancialSummaryData(0, 0, 0, 0, 0, 0, 0);
+    var after = new com.fintechapp.fintech_api.dto.financialSummary.FinancialSummaryResponse
+        .FinancialSummaryData(0, 500, 500, 0, 0, 500, 0);
+    // Drive the same get(key, loader) contract used by sync=true with a deterministic interleaving.
+    Assertions.assertEquals(before, cache.get(key, () -> {
+      transactionTemplate.executeWithoutResult(status -> {
+        createMonthlyIncome(owner, monthStart(utcToday), 500.0);
+        invalidator.evictFinancialSummaryRegion(owner.getId());
+      });
+      Assertions.assertFalse(redisTemplate.hasKey(path));
+      Assertions.assertEquals(after, cache.get(key, () -> after));
+      return before;
+    }));
+    Assertions.assertEquals(after, cache.get(key, () -> before));
+  }
+
   private LocalDate utcToday;
 
   @BeforeEach
@@ -95,12 +121,13 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     return month.withDayOfMonth(1).atStartOfDay().toInstant(ZoneOffset.UTC);
   }
 
-  @Test
-  void incompatibleSummaryPayloadFallsBackToPostgresAndIsReplaced() throws Exception {
-    User user = createUser("cache-type@example.com", "Password123!", "cache-type");
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"null", "", "{\"@class\":\"synthetic.IncompatibleType\"}"})
+  void incompatibleSummaryPayloadFallsBackToPostgresAndIsReplaced(String incompatible) throws Exception {
+    String label = "cache-type-" + incompatible.length();
+    User user = createUser(label + "@example.com", "Password123!", label);
     String key = CacheConfig.FINANCIAL_SUMMARY_CACHE + "::"
         + user.getId() + ":" + currentYear() + ":" + currentMonthIndex();
-    String incompatible = "{\"@class\":\"synthetic.IncompatibleType\"}";
     redisTemplate.opsForValue().set(key, incompatible);
     try {
       mockMvc.perform(
@@ -115,6 +142,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
       String cached = redisTemplate.opsForValue().get(key);
       Assertions.assertNotNull(cached);
       Assertions.assertFalse(cached.contains("@class"));
+      Assertions.assertTrue(cached.contains("\"totalAmount\""));
     } finally {
       redisTemplate.delete(key);
       userRepository.deleteById(user.getId());
