@@ -30,6 +30,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       Set.of(
           "/error",
           "/api/health",
+          "/api/health/ready",
           "/api/auth/login",
           "/api/auth/register",
           "/api/auth/signup",

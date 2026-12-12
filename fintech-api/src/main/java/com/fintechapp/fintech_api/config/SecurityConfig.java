@@ -95,6 +95,7 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/error",
                     "/api/health",
+                    "/api/health/ready",
                     "/api/auth/login",
                     "/api/auth/register",
                     "/api/auth/signup",

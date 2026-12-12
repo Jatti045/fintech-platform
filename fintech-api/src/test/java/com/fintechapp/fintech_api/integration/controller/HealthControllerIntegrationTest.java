@@ -11,6 +11,11 @@ import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 class HealthControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
+    void readyWithoutCredentials() throws Exception {
+        mockMvc.perform(get("/api/health/ready")).andExpect(status().isOk());
+    }
+
+    @Test
     void healthEndpoint_noToken_returnsOk() throws Exception {
         mockMvc.perform(get("/api/health"))
                 .andExpect(status().isOk())

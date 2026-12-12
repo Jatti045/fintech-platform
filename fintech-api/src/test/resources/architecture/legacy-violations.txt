@@ -1,9 +1,6 @@
 # Exact reviewed member-level legacy violations at f66fed1. Owners are relative to com.fintechapp.fintech_api.
 # Reasons and removal stages are in legacy-classes.tsv and the architectural conventions document.
 # Read only: tests fail on both new violations and stale exceptions; never auto-refresh.
-LEGACY_CONTROLLER_PERSISTENCE | Field <controller.HealthController.userRepository> has type <repository.UserRepository> in (source)
-LEGACY_CONTROLLER_PERSISTENCE | Method <controller.HealthController.getHealth()> calls method <repository.UserRepository.count()> in (source)
-LEGACY_INJECTION | controller.HealthController.userRepository uses org.springframework.beans.factory.annotation.Autowired; inject through a constructor
 LEGACY_INJECTION | controller.TransactionController.rules uses org.springframework.beans.factory.annotation.Autowired; inject through a constructor
 LEGACY_INJECTION | service.TransactionService.classification uses org.springframework.beans.factory.annotation.Autowired; inject through a constructor
 LEGACY_INJECTION | service.TransactionService.transactionManager uses org.springframework.beans.factory.annotation.Autowired; inject through a constructor
