@@ -18,10 +18,7 @@ export interface IBudget {
 /**
  * A budget enriched with the amounts actually shown in the UI.
  *
- * Produced by `useBudgetDisplayAmounts`: `limit` stays canonical (authored in
- * the user's default currency), while `spent` may be currency-converted for
- * display and `displayCurrency` is the normalized active currency. UI
- * components consume these fields directly instead of re-deriving them.
+ * Amounts come from the same account-currency report as the displayed rows.
  */
 export interface DisplayBudget extends IBudget {
   displayLimit: number;

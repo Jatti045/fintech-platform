@@ -21,15 +21,14 @@ import {
   View,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState } from "react";
 import { capitalizeFirst } from "@/utils/helper";
-import { useTransactionOperations } from "@/hooks/transaction/useTransactionOperation";
+import { useTransactionDraft } from "@/hooks/transaction/useTransactionDraft";
 import {
   CURRENCIES,
   getCurrencyByCode,
   getCurrencySymbol,
 } from "@/constants/Currencies";
-import { getExchangeRate } from "@/utils/currencyConverter";
 import { TransactionType } from "@/types/transaction/types";
 
 function TransactionModal({
@@ -44,14 +43,6 @@ function TransactionModal({
   onClose?: () => void;
 }) {
   const dispatch = useAppDispatch();
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => {
-    if (!openSheet) {
-      setDirty(false);
-      setShowCurrencyPicker(false);
-      setShowPicker(false);
-    }
-  }, [openSheet]);
   const [resettingClassification, setResettingClassification] = useState(false);
   const budgets = useBudgets();
   const financialSummary = useFinancialSummary();
@@ -59,14 +50,6 @@ function TransactionModal({
   const { isAdding, isEditing } = useTransactionMutationStatus();
   const saving = isAdding || isEditing;
   const { showAlert } = useThemedAlert();
-  const [showPicker, setShowPicker] = useState(false);
-  const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
-  const [conversionPreview, setConversionPreview] = useState<string | null>(
-    null,
-  );
-  const [isCalculatingConversion, setIsCalculatingConversion] = useState(false);
-  const [convertedAmountForPreview, setConvertedAmountForPreview] = useState(0);
-
   const {
     txName,
     setTxName,
@@ -84,144 +67,9 @@ function TransactionModal({
     monthStartDate,
     monthEndDate,
     handleCreateTransaction,
-    clearCreateSubmission,
+    dirty, setDirty, showPicker, setShowPicker, showCurrencyPicker, setShowCurrencyPicker, conversionPreview, isCalculatingConversion, convertedAmountForPreview,
     handleUpdateTransaction,
-  } = useTransactionOperations();
-
-  // Reopening a new form after month navigation must respect the same bounds
-  // already enforced by its date picker. Existing transaction dates are preserved.
-  const earliestDate = monthStartDate.getTime();
-  const latestDate = monthEndDate.getTime();
-  useEffect(() => {
-    if (openSheet && !editingTransaction) {
-      setTxDate((current) =>
-        current.getTime() < earliestDate
-          ? new Date(earliestDate)
-          : current.getTime() > latestDate
-            ? new Date(latestDate)
-            : current,
-      );
-    }
-  }, [openSheet, editingTransaction, earliestDate, latestDate, setTxDate]);
-
-  // Track openSheet transitions so we can clear form on close
-  const prevOpenRef = useRef(openSheet);
-  useEffect(() => {
-    if (!openSheet && prevOpenRef.current) {
-      // Closing the sheet ends this draft and its submission identity.
-      clearCreateSubmission();
-      // Modal transitioned from open -> closed: clear form fields
-      try {
-        setTxName("");
-        setTxAmount("");
-        setTxSelectedCategoryAndId({ id: "", name: "" });
-        setTxDate(new Date());
-        setTxCurrency(userCurrency);
-        setType(TransactionType.EXPENSE);
-        setConversionPreview(null);
-        setIsCalculatingConversion(false);
-        setConvertedAmountForPreview(0);
-      } catch {
-        // ignore
-      }
-      if (onClose) onClose();
-    }
-    prevOpenRef.current = openSheet;
-  }, [
-    openSheet,
-    clearCreateSubmission,
-    onClose,
-    setTxName,
-    setTxAmount,
-    setTxSelectedCategoryAndId,
-    setTxDate,
-    setTxCurrency,
-    setType,
-    userCurrency,
-  ]);
-
-  // Populate fields when editingTransaction is provided
-  useEffect(() => {
-    if (editingTransaction) {
-      try {
-        const existingOriginalAmount =
-          editingTransaction.originalAmount ?? editingTransaction.amount;
-        const existingOriginalCurrency =
-          editingTransaction.originalCurrency ||
-          editingTransaction.baseCurrency ||
-          userCurrency;
-
-        setTxName(editingTransaction.name || "");
-        setTxAmount(
-          existingOriginalAmount == null
-            ? ""
-            : String(Math.abs(existingOriginalAmount)),
-        );
-        setTxCurrency(existingOriginalCurrency);
-        setTxDate(
-          editingTransaction.date
-            ? new Date(editingTransaction.date)
-            : new Date(),
-        );
-        const initialBudgetId =
-          editingTransaction.budgetId ?? editingTransaction.budget?.id ?? "";
-        setTxSelectedCategoryAndId({
-          id: initialBudgetId,
-          name: editingTransaction.category || "",
-        });
-        setType(
-          editingTransaction.type === TransactionType.INCOME
-            ? TransactionType.INCOME
-            : TransactionType.EXPENSE,
-        );
-      } catch {
-        // ignore
-      }
-    }
-  }, [
-    editingTransaction,
-    userCurrency,
-    setTxName,
-    setTxAmount,
-    setTxCurrency,
-    setTxDate,
-    setTxSelectedCategoryAndId,
-    setType,
-  ]);
-
-  // Show a live conversion preview when amount or currency changes
-  useEffect(() => {
-    if (txCurrency === userCurrency || !txAmount || Number(txAmount) <= 0) {
-      setIsCalculatingConversion(false);
-      setConversionPreview(null);
-      setConvertedAmountForPreview(Number(txAmount || 0));
-      return;
-    }
-    let cancelled = false;
-    setIsCalculatingConversion(true);
-    (async () => {
-      try {
-        const rate = await getExchangeRate(txCurrency, userCurrency);
-        if (!cancelled) {
-          const converted = (Number(txAmount) * rate).toFixed(2);
-          setConvertedAmountForPreview(Number(converted));
-          setConversionPreview(
-            `≈ ${getCurrencySymbol(userCurrency)}${converted} ${userCurrency} (rate: ${rate.toFixed(4)})`,
-          );
-          setIsCalculatingConversion(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setConvertedAmountForPreview(0);
-          setConversionPreview("Unable to fetch rate");
-          setIsCalculatingConversion(false);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [txAmount, txCurrency, userCurrency]);
+  } = useTransactionDraft(openSheet, editingTransaction, onClose);
 
   const monthlyIncome = Number(financialSummary?.monthlyIncome ?? 0);
   const isMovement = Boolean(editingTransaction?.isTransfer);

@@ -1,60 +1,18 @@
 import { useCallback, useMemo, useState } from "react";
-import {
-  useCalendar,
-  useAppDispatch,
-  useTransactions,
-  useUser,
-} from "@/hooks/useRedux";
-import { api, useGetBudgetsQuery } from "@/store/api/apiSlice";
+import { useCalendar, useUser } from "@/hooks/useRedux";
+import { useFinancialReport } from "@/hooks/reporting/useFinancialReport";
 import { useRefresh } from "@/hooks/useRefresh";
-import { useBudgetDisplayAmounts } from "./useBudgetDisplayAmounts";
 import { useBudgetOperations } from "./useBudgetOperation";
 import type { DisplayBudget, IBudget } from "@/types/budget/types";
+import { mapReportBudgets } from "./mapReportBudgets";
 
-/**
- * Stable empty-array fallback (see useHomeScreen) — an inline `?? []` is a new
- * reference every render, which loops the display-amount effect while data is
- * pending.
- */
-const NO_BUDGETS: IBudget[] = [];
-
-/**
- * Cohesive screen hook for the Budget tab.
- *
- * Owns everything the screen needs that is neither global Redux state nor
- * pure presentation:
- *
- *  - Redux selectors (budgets, transactions, user currency, calendar, status)
- *  - the display-budget transformation (`useBudgetDisplayAmounts`)
- *  - screen state: search query, selected budget, create/edit modal state
- *  - derived data: filtered/budgeted/unbudgeted collections, selected budget,
- *    month label, initial-loading flag
- *  - screen event handlers + pull-to-refresh
- *
- * Global auth/budget data stays in Redux; the hook only derives screen-level
- * views of it. Contains no JSX.
- */
 export const useBudgetScreen = () => {
-  // ── Redux selectors ─────────────────────────────────────────────────────
-  const dispatch = useAppDispatch();
   const user = useUser();
-  const activeCurrency = user?.currency || "USD";
   const calendar = useCalendar();
-
-  const budgetsQuery = useGetBudgetsQuery({
-    currentMonth: calendar.month,
-    currentYear: calendar.year,
-  });
-  const budgets = budgetsQuery.currentData ?? NO_BUDGETS;
-  const isLoading = budgetsQuery.isFetching;
-
-  const transactions = useTransactions();
-
-  const { displayBudgets } = useBudgetDisplayAmounts(
-    budgets,
-    transactions,
-    activeCurrency,
-  );
+  const reporting = useFinancialReport(calendar.month, calendar.year);
+  const { report, isFetching: isLoading } = reporting;
+  const activeCurrency = report?.currency || user?.currency || "USD";
+  const budgets = useMemo(() => mapReportBudgets(report), [report]);
 
   // Only the delete handler is needed at screen level;
   // create + update are fully managed inside BudgetModal.
@@ -72,19 +30,18 @@ export const useBudgetScreen = () => {
   const isInitialLoading = isLoading && budgets.length === 0 && !isSearching;
 
   const { refreshing, onRefresh } = useRefresh(async () => {
-    dispatch(api.util.invalidateTags([{ type: "Summary", id: "reports" }]));
-    await budgetsQuery.refetch();
+    await reporting.refetch();
   });
 
   // ── Derived data ──────────────────────────────────────────────────────
 
   const filteredBudgets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return displayBudgets;
-    return displayBudgets.filter((b) =>
+    if (!q) return budgets;
+    return budgets.filter((b) =>
       (b.category ?? "").toLowerCase().includes(q),
     );
-  }, [displayBudgets, searchQuery]);
+  }, [budgets, searchQuery]);
 
   // Auto-created Plaid categories with $0 limits are flagged "unbudgeted"
   // until the user assigns a limit. Group them under their own section.
@@ -157,7 +114,7 @@ export const useBudgetScreen = () => {
     setOpenSheet,
     openSetup,
     editingBudget,
-    transactions,
+    reporting,
     month: calendar.month,
     year: calendar.year,
     handleToggle,
