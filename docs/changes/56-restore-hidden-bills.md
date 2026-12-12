@@ -30,3 +30,9 @@ AC-1 and AC-2 are covered in the Home route and card tests. They exercise Undo, 
 The original stacked implementation was independently reviewed against issue #56 and its complete diff. After #64 was squash-merged, the restore-only changes were replayed onto main. The resulting diff contains only #56's 11 files; it does not reintroduce #42 changes.
 
 **Blocked on rebased head `5da083e04fd556d4613fb3fc223cf4986f5c26b7`:** `client/hooks/home/useHomeScreen.ts` reintroduces `useGetBudgetsQuery` and `useBudgetDisplayAmounts`, restoring the redundant budget-collection request removed by #63. Current CI run `48094088270` reports Client verification failed: 4 assertions in `__tests__/home/useHomeScreen.test.tsx` expect that request not to occur. Backend verification, backend release-image rehearsal, and change-record checks passed. Do not merge until the regression is resolved and the required checks pass on the updated head.
+
+### Remediation of bd91c96
+
+Restored the report-only Home budget flow and the deterministic Home test harness from #63. Kept the hidden-bill controls and the existing owner-scoped storage boundary. The four no-budget-request assertions remain in force.
+
+Local verification on the corrected tree passed TypeScript, Expo lint and all 667 Jest tests across 68 suites, including the four Home budget request assertions. CI and fresh review follow on the published revision.

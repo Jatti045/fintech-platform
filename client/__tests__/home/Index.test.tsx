@@ -156,6 +156,9 @@ function makeStore() {
     },
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware().concat(api.middleware),
+    // Observe settled requests directly instead of relying on RTK’s frame timer.
+    enhancers: (getDefaultEnhancers) =>
+      getDefaultEnhancers({ autoBatch: false }),
   });
 }
 
