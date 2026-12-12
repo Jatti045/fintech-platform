@@ -457,3 +457,4 @@ it("fetches only the final reporting month after a rapid multi-month swipe", asy
   });
   renderer.act(() => tree.unmount());
 });
+jest.mock("@/utils/transaction/openSpending", () => ({openSpending: jest.fn()}));

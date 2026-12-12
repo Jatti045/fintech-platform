@@ -328,3 +328,4 @@ it.each([
     act(() => tree.unmount());
   },
 );
+jest.mock("@/utils/transaction/openSpending", () => ({openSpending: jest.fn()}));

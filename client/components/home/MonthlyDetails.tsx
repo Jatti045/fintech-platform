@@ -1,5 +1,6 @@
+import { openSpending } from "@/utils/transaction/openSpending";
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity } from "react-native";
 import { useTheme } from "@/hooks/useRedux";
 import { formatCurrency } from "@/utils/helper";
 import { BRAND, TYPE } from "@/constants/ThemePalettes";
@@ -121,7 +122,9 @@ export default function MonthlyDetails({
             Category breakdown
           </Text>
           {categories.map(({ category, netSpent }) => (
-            <View key={category} style={styles.inline}>
+            <TouchableOpacity key={category} style={styles.inline} accessibilityRole="button"
+              accessibilityLabel={`View ${category} spending`}
+              onPress={() => openSpending(targetMonth, targetYear, category)}>
               <Text
                 style={[
                   TYPE.body,
@@ -139,7 +142,7 @@ export default function MonthlyDetails({
                 {formatCurrency(Math.abs(netSpent), currencyCode)}
                 {netSpent < 0 ? " credit" : ""}
               </Text>
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
       )}

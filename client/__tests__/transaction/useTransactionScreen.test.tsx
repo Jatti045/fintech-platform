@@ -26,7 +26,7 @@ import financialSummaryApi from "@/api/financialSummary";
 import { useTransactionScreen } from "@/hooks/transaction/useTransactionScreen";
 import userReducer from "@/store/slices/userSlice";
 import plaidReducer from "@/store/slices/plaidSlice";
-import calendarReducer, { setMonthYear } from "@/store/slices/calendarSlice";
+import calendarReducer, { setMonthYear, showSpending } from "@/store/slices/calendarSlice";
 import themeReducer from "@/store/slices/themeSlice";
 import api from "@/store/api/apiSlice";
 import { Text, TouchableOpacity } from "react-native";
@@ -846,4 +846,15 @@ it("filters a custom category on the server without treating it as a budget ID",
   refresh();
   expect(mockedTxFetch).toHaveBeenLastCalledWith(expect.objectContaining({ category: "freelance income", budgetId: null }));
   expect(captured.current!.sectionsWithTotals.flatMap((section) => section.data).map((tx) => tx.id)).toEqual(["income"]);
+});
+
+it("uses the report month and only one spending dimension, then clears on month change", async () => {
+  const { captured, store } = await setup();
+  renderer.act(() => captured.current!.setMinAmount("10"));
+  renderer.act(() => { store.dispatch(showSpending({ month: 0, year: 2026, spending: {label: "Food", budgetId: "food"} })); });
+  await until(() => mockedTxFetch.mock.calls.some(([q]) => q.ledgerKind === "spending" && q.budgetId === "food" && q.currentMonth === 0 && !q.category && !q.minAmount));
+  renderer.act(() => { store.dispatch(showSpending({ month: 0, year: 2026, spending: {label: "Meals"} })); });
+  await until(() => mockedTxFetch.mock.calls.some(([q]) => q.ledgerKind === "spending" && q.category === "Meals" && !q.budgetId));
+  renderer.act(() => { store.dispatch(setMonthYear({ month: 1, year: 2026 })); });
+  expect(captured.current!.spending).toBeUndefined();
 });

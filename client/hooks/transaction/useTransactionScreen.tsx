@@ -1,3 +1,5 @@
+import { clearSpending } from "@/store/slices/calendarSlice";
+import { useAppDispatch } from "@/hooks/useRedux";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   useAuth,
@@ -33,6 +35,8 @@ export const useTransactionScreen = () => {
   const { user } = useAuth();
   const activeCurrency = user?.currency || "USD";
   const calendar = useCalendar();
+  const dispatch = useAppDispatch();
+  const spending = calendar.spending;
   const { THEME } = useTheme();
   const financialSummary = useFinancialSummary();
 
@@ -49,8 +53,9 @@ export const useTransactionScreen = () => {
   const [categoryFilter, setCategoryFilter] = useState({ id: "all", periodKey });
   const filterCategoryId = categoryFilter.periodKey === periodKey ? categoryFilter.id : "all";
   const setFilterCategoryId = useCallback((id: string) => {
+    dispatch(clearSpending());
     setCategoryFilter({ id, periodKey });
-  }, [periodKey]);
+  }, [dispatch, periodKey]);
   const [minAmount, setMinAmount] = useState("");
   const [maxAmount, setMaxAmount] = useState("");
 
@@ -89,14 +94,22 @@ export const useTransactionScreen = () => {
   } = useTransactionSearch({
     currentMonth: calendar.month,
     currentYear: calendar.year,
-    budgetId: selectedBudgetId,
-    category: selectedCategory,
-    ledgerKind: filterCategoryId === "income"
+    budgetId: spending ? spending.budgetId : selectedBudgetId,
+    category: spending ? (spending.budgetId ? null : spending.label) : selectedCategory,
+    ledgerKind: spending ? "spending" : filterCategoryId === "income"
       || filterCategoryId === "transfer_in"
       || filterCategoryId === "transfer_out" ? filterCategoryId : undefined,
     minAmount: amountFilter.min,
     maxAmount: amountFilter.max,
   });
+  useEffect(() => {
+    if (spending) {
+      setCategoryFilter({ id: "all", periodKey });
+      setSearchQuery("");
+      setMinAmount("");
+      setMaxAmount("");
+    }
+  }, [spending, periodKey, setSearchQuery]);
   const isSearching = searchQuery.trim().length > 0;
 
   const monthlyIncome = Number(financialSummary?.monthlyIncome || 0);
@@ -294,6 +307,8 @@ export const useTransactionScreen = () => {
 
   return {
     displayTransactions,
+    spending,
+    budgets: budgetsQuery.currentData ?? [],
     categories: categoryQuery.currentData ?? [],
     categoriesLoading: categoriesRequested && categoryQuery.isFetching,
     categoriesError: Boolean(categoryQuery.error),

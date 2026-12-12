@@ -17,7 +17,7 @@ export type {
   ITransactionResponse,
 };
 
-export type LedgerKind = "income" | "transfer_in" | "transfer_out";
+export type LedgerKind = "spending" | "income" | "transfer_in" | "transfer_out";
 
 class TransactionAPI extends BaseAPI {
   async fetchAll({

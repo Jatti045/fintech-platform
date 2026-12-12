@@ -141,6 +141,7 @@ export const useCalendar = () => {
     (state) => ({
       month: state.calendar.month,
       year: state.calendar.year,
+      spending: state.calendar.spending,
     }),
     shallowEqual,
   );

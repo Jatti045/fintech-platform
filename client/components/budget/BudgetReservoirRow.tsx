@@ -1,3 +1,4 @@
+import { openSpending } from "@/utils/transaction/openSpending";
 import DisclosureChevron from "@/components/global/DisclosureChevron";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -139,6 +140,14 @@ const BudgetReservoirRow = React.memo(function BudgetReservoirRow({
                 paddingBottom: BRAND.spacing.md,
               }}
             >
+              <TouchableOpacity accessibilityRole="button"
+                onPress={() => {
+                  const date = new Date(budget.date);
+                  openSpending(date.getUTCMonth(), date.getUTCFullYear(), budget.category, budget.id);
+                }}
+                style={{ minHeight: BRAND.touchTarget, justifyContent: "center", paddingHorizontal: 8 }}>
+                <Text style={[TYPE.body, {color: THEME.primary}]}>View spending</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Edit"
