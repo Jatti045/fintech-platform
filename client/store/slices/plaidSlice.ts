@@ -232,5 +232,5 @@ const plaidSlice = createSlice({
   },
 });
 
-export const { patchPlaidItem } = plaidSlice.actions;
+export const { patchPlaidItem, ledgerRefreshFinished } = plaidSlice.actions;
 export default plaidSlice.reducer;

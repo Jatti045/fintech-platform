@@ -42,6 +42,8 @@ const textMock = Text as unknown as jest.Mock;
 const textInputMock = TextInput as unknown as jest.Mock;
 const touchableOpacityMock = TouchableOpacity as unknown as jest.Mock;
 
+jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
+
 jest.mock("@/api/transaction", () => ({
   __esModule: true,
   default: {

@@ -25,6 +25,7 @@ import budgetApi from "@/api/budget";
 import financialSummaryApi from "@/api/financialSummary";
 import { useTransactionScreen } from "@/hooks/transaction/useTransactionScreen";
 import userReducer from "@/store/slices/userSlice";
+import plaidReducer from "@/store/slices/plaidSlice";
 import calendarReducer, { setMonthYear } from "@/store/slices/calendarSlice";
 import themeReducer from "@/store/slices/themeSlice";
 import api from "@/store/api/apiSlice";
@@ -165,6 +166,7 @@ function makeStore() {
   return configureStore({
     reducer: {
       user: userReducer,
+      plaid: plaidReducer,
       calendar: calendarReducer,
       theme: themeReducer,
       [api.reducerPath]: api.reducer,
@@ -548,6 +550,24 @@ describe("useTransactionScreen", () => {
       expect.objectContaining({ minAmount: null, maxAmount: null }),
     );
     expect(captured.current!.amountFilterError).toMatch(/^Maximum amount:/);
+  });
+
+  it("clears a failed bank refresh only after a successful page-one retry", async () => {
+    const { captured, store } = await setup();
+    renderer.act(() => {
+      store.dispatch({ type: "plaid/ledgerRefreshStarted", payload: "import" });
+      store.dispatch({
+        type: "plaid/ledgerRefreshFinished",
+        payload: { requestId: "import", successful: false },
+      });
+    });
+    mockedTxFetch.mockRejectedValueOnce(new Error("offline"));
+    await renderer.act(async () => { await captured.current!.onRefresh(); });
+    expect(store.getState().plaid.ledgerRefresh?.status).toBe("failed");
+    mockedTxFetch.mockResolvedValueOnce(txEnvelope([makeTx()]));
+    await renderer.act(async () => { await captured.current!.onRefresh(); });
+    expect(store.getState().plaid.ledgerRefresh?.status).toBe("updated");
+    expect(captured.current!.ledgerReady).toBe(true);
   });
 
   it("refreshes transactions and budgets together", async () => {

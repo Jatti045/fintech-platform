@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import api, { resetLedgerPage, useGetTransactionsQuery, type GetTransactionsArgs } from "@/store/api/apiSlice";
-import { useAppDispatch } from "@/hooks/useRedux";
+import { ledgerRefreshFinished } from "@/store/slices/plaidSlice";
+import { useAppDispatch, useAppSelector } from "@/hooks/useRedux";
 import { PAGINATION_LIMIT } from "@/constants/appConfig";
 
 const NO_TRANSACTIONS: never[] = [];
@@ -20,6 +21,9 @@ export function useTransactionSearch({
   maxAmount,
 }: UseTransactionSearchParams) {
   const dispatch = useAppDispatch();
+  const failedImport = useAppSelector((state) =>
+    state.plaid?.ledgerRefresh?.status === "failed" ? state.plaid.ledgerRefresh.requestId : null,
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const normalizedQuery = searchQuery.trim();
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -50,10 +54,13 @@ export function useTransactionSearch({
   const query = useGetTransactionsQuery(args, { skip: searchPending });
   const pagination = query.currentData?.pagination;
 
-  const refreshTransactions = useCallback(
-    () => dispatch(resetLedgerPage({ ...args, searchQuery: normalizedQuery })),
-    [args, dispatch, normalizedQuery],
-  );
+  const refreshTransactions = useCallback(async () => {
+    const result = await dispatch(resetLedgerPage({ ...args, searchQuery: normalizedQuery }));
+    if (failedImport && result?.isSuccess) {
+      dispatch(ledgerRefreshFinished({ requestId: failedImport, successful: true }));
+    }
+    return result;
+  }, [args, dispatch, failedImport, normalizedQuery]);
 
   const handleLoadMore = useCallback(() => {
     if (searchPending || query.isFetching || !pagination?.hasNextPage) return;
@@ -74,6 +81,7 @@ export function useTransactionSearch({
     handleLoadMore,
     isLoading: searchPending || query.isFetching,
     isLoadingMore: query.isFetching && Boolean(pagination),
+    hasCurrentData: !searchPending && query.currentData !== undefined,
     hasNextPage: !searchPending && (pagination?.hasNextPage ?? false),
     error,
   };

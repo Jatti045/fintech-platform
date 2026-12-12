@@ -9,6 +9,7 @@ import TransactionHeader from "@/components/transaction/TransactionHeader";
 import TransactionModal from "@/components/transaction/TxModal";
 import AddNewTransactionButton from "@/components/transaction/AddTxButton";
 import Loader from "@/utils/loader";
+import BankImportProgress from "@/components/transaction/BankImportProgress";
 import LastSynced from "@/components/plaid/LastSynced";
 import type {
   GroupedSection,
@@ -58,6 +59,8 @@ export default function TransactionScreen() {
     renderItem,
     listFooter,
     listEmpty,
+    ledgerReady,
+    ledgerError,
     refreshing,
     onRefresh,
     openSheet,
@@ -136,6 +139,7 @@ export default function TransactionScreen() {
                 <AddNewTransactionButton setOpenSheet={setOpenSheet} compact />
               }
             />
+            <BankImportProgress ledgerReady={ledgerReady} ledgerError={ledgerError} onRefresh={onRefresh} />
             <LastSynced />
           </View>
         }

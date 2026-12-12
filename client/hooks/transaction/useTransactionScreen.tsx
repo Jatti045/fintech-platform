@@ -84,6 +84,7 @@ export const useTransactionScreen = () => {
     isLoading,
     isLoadingMore,
     hasNextPage,
+    hasCurrentData,
     error: feedError,
   } = useTransactionSearch({
     currentMonth: calendar.month,
@@ -321,6 +322,8 @@ export const useTransactionScreen = () => {
     renderItem,
     listFooter,
     listEmpty,
+    ledgerReady: hasCurrentData && !isLoading && !feedError,
+    ledgerError: Boolean(feedError),
     refreshing,
     onRefresh,
     openSheet,
