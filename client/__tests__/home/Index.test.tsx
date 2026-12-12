@@ -20,7 +20,9 @@ import budgetApi from "@/api/budget";
 import recurringApi from "@/api/recurring";
 import Index from "@/app/(tabs)/index";
 import api from "@/store/api/apiSlice";
-import userReducer from "@/store/slices/userSlice";
+import userReducer, { loadUserFromStorage } from "@/store/slices/userSlice";
+import { establishSession, invalidateSession } from "@/utils/session";
+import type { IUser } from "@/types/user/types";
 import calendarReducer, { setMonthYear } from "@/store/slices/calendarSlice";
 import themeReducer from "@/store/slices/themeSlice";
 import { ScrollView, Text, TouchableOpacity } from "react-native";
@@ -63,7 +65,7 @@ jest.mock("@/api/financialSummary", () => {
             generatedAt: new Date().toISOString(),
             incomeBasis: "ACTUAL",
             expectedIncomeConfigured: true,
-            transactionCount: 1,
+            transactionCount: result.transactionCount ?? 1,
             summary: result.data,
             daily: [],
             categories: [],
@@ -163,8 +165,17 @@ function makeStore() {
 async function setup(options?: {
   withBudgets?: boolean;
   historical?: boolean;
+  user?: IUser;
+  empty?: boolean;
 }) {
   const store = makeStore();
+  if (options?.user) {
+    store.dispatch(loadUserFromStorage.fulfilled(
+      { user: options.user, token: "synthetic-home-token" },
+      "home-test",
+      undefined,
+    ));
+  }
   const now = new Date();
   store.dispatch(
     setMonthYear(
@@ -175,9 +186,12 @@ async function setup(options?: {
   );
 
   mockedTxFetch.mockResolvedValue({
-    data: { transaction: [makeTx()] },
+    data: { transaction: options?.empty ? [] : [makeTx()] },
   });
-  mockedSummaryFetch.mockResolvedValue({ data: makeSummary() });
+  mockedSummaryFetch.mockResolvedValue({
+    data: makeSummary(options?.empty ? { monthlyIncome: 0 } : {}),
+    transactionCount: options?.empty ? 0 : 1,
+  });
   mockedBudgetFetch.mockResolvedValue({
     data: options?.withBudgets ? [makeBudget()] : [],
   });
@@ -396,6 +410,67 @@ describe("Index", () => {
 
     expect(mockedTxFetch).toHaveBeenCalledTimes(1);
     expect(mockedRecurringFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets users Undo and reopen saved hidden bills after returning to Home", async () => {
+    const user = { id: "bill-owner", username: "Bill owner", email: "bills@example.com" };
+    await establishSession("synthetic-home-token", user);
+    mockedRecurringFetch.mockResolvedValue({
+      success: true,
+      data: { recurringPayments: [{
+        seriesKey: "INTERNET",
+        name: "Internet",
+        expectedAmount: 55,
+        currency: "USD",
+        cadence: "MONTHLY",
+        nextExpectedDate: "2027-01-01T00:00:00Z",
+        lastOccurredDate: "2026-12-01T00:00:00Z",
+        occurrences: 4,
+        confidence: "HIGH",
+      }] },
+    });
+
+    const button = (label: string) => lastProps(
+      touchableOpacityMock,
+      (props) => String(props.accessibilityLabel).startsWith(label),
+    );
+    const hideInternet = async () => {
+      renderer.act(() => button("Bill Internet,")!.onPress());
+      await renderer.act(async () => {
+        button("Dismiss Internet")!.onPress();
+        await flush();
+      });
+    };
+
+    let { tree } = await setup({ user });
+    try {
+      await hideInternet();
+      expect(renderedText("Internet hidden.")).toBe(true);
+      await renderer.act(async () => {
+        button("Undo hiding Internet")!.onPress();
+        await flush();
+      });
+      expect(renderedText("Internet restored.")).toBe(true);
+      await hideInternet();
+      renderer.act(() => tree.unmount());
+
+      mockedRecurringFetch.mockResolvedValue({
+        success: true,
+        data: { recurringPayments: [] },
+      });
+      touchableOpacityMock.mockClear();
+      ({ tree } = await setup({ user, empty: true }));
+
+      renderer.act(() => button("Hidden bills, 1")!.onPress());
+      await renderer.act(async () => {
+        button("Restore INTERNET")!.onPress();
+        await flush();
+      });
+      expect(renderedText("INTERNET restored.")).toBe(true);
+    } finally {
+      renderer.act(() => tree.unmount());
+      await invalidateSession();
+    }
   });
 
   it("removes Home help controls and keeps only settings in the header", async () => {

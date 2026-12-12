@@ -1,6 +1,7 @@
+import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
-import { dismissSeries, loadDismissedSeries } from "@/utils/recurring/dismissedSeries";
+import { dismissSeries, loadDismissedSeries, restoreSeries } from "@/utils/recurring/dismissedSeries";
 import { establishSession, getSessionIdentity, invalidateSession } from "@/utils/session";
 
 async function signIn(userId: string) {
@@ -67,4 +68,53 @@ it("keeps existing dismissals when a new dismissal cannot read local storage", a
   await dismissSeries(owner, "rent");
 
   expect(await loadDismissedSeries(owner)).toEqual(["internet"]);
+});
+
+it("persists Undo in order with other dismissals", async () => {
+  const owner = await signIn("first");
+
+  await Promise.all([
+    dismissSeries(owner, "internet"),
+    dismissSeries(owner, "insurance"),
+    restoreSeries(owner, "internet"),
+  ]);
+
+  expect(await loadDismissedSeries(owner)).toEqual(["insurance"]);
+});
+
+it("does not restore a different owner's matching key after a session switch", async () => {
+  const oldOwner = await signIn("first");
+  const newOwner = await signIn("second");
+  await dismissSeries(newOwner, "internet");
+  await restoreSeries(oldOwner, "internet");
+
+  expect(await loadDismissedSeries(newOwner)).toEqual(["internet"]);
+});
+
+
+it("reports an encrypted storage write failure without changing the saved keys", async () => {
+  const owner = await signIn("first");
+  await dismissSeries(owner, "internet");
+  jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error("Storage unavailable"));
+
+  await expect(restoreSeries(owner, "internet")).resolves.toBe(false);
+  expect(await loadDismissedSeries(owner)).toEqual(["internet"]);
+});
+
+
+it("reports an unavailable read without changing the saved keys during restore", async () => {
+  const owner = await signIn("first");
+  await dismissSeries(owner, "internet");
+  jest.mocked(AsyncStorage.getItem).mockRejectedValueOnce(new Error("Storage unavailable"));
+
+  await expect(restoreSeries(owner, "internet")).resolves.toBe(false);
+  expect(await loadDismissedSeries(owner)).toEqual(["internet"]);
+});
+
+it("reports browser changes as temporary because the encrypted cache is native-only", async () => {
+  jest.replaceProperty(Platform, "OS", "web");
+  const owner = await signIn("web-owner");
+
+  await expect(dismissSeries(owner, "rent")).resolves.toBe(false);
+  await expect(restoreSeries(owner, "rent")).resolves.toBe(false);
 });

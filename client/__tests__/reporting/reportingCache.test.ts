@@ -6,6 +6,7 @@ import { fetchPlaidItems } from "@/store/slices/plaidSlice";
 import plaidReducer from "@/store/slices/plaidSlice";
 import { plaidAPI } from "@/api/plaid";
 import budgetAPI from "@/api/budget";
+import * as session from "@/utils/session";
 
 jest.mock("@/api/financialSummary", () => ({ __esModule: true, default: { fetchSummary: jest.fn(), fetchReport: jest.fn() } }));
 jest.mock("@/api/transaction", () => ({ __esModule: true, default: { fetchAll: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() } }));
@@ -70,6 +71,71 @@ test("observing new bank-sync completion refreshes reports once", async () => {
   expect(financialAPI.fetchReport).toHaveBeenCalledTimes(2);
   report.unsubscribe(); store.dispatch(api.util.resetApiState());
 });
+test("bank completion refreshes filtered page one and budgets only when a sync succeeds", async () => {
+  const store = makeStore();
+  const scope = { ...args, category: "food" };
+  const envelope = (ids: string[], page: number) => ({
+    data: { transaction: ids.map((id) => ({ id })), pagination: {
+      currentPage: page, totalPages: 2, totalCount: 25,
+      hasNextPage: page === 1, hasPrevPage: page === 2, limit: 20,
+    } },
+  });
+  jest.mocked(transactionAPI.fetchAll)
+    .mockResolvedValueOnce(envelope(["old", "changed"], 1) as never)
+    .mockResolvedValueOnce(envelope(["removed", "changed"], 2) as never)
+    .mockResolvedValueOnce(envelope(["added", "changed"], 1) as never);
+  jest.mocked(budgetAPI.fetchAll).mockResolvedValue({ success: true, message: "", data: [] });
+  const ledger = store.dispatch(api.endpoints.getTransactions.initiate(scope));
+  const budget = store.dispatch(api.endpoints.getBudgets.initiate(args));
+  try {
+    await Promise.all([ledger.unwrap(), budget.unwrap()]);
+    await store.dispatch(api.endpoints.getTransactions.initiate({ ...scope, page: 2 }, { subscribe: false })).unwrap();
+    jest.mocked(plaidAPI.fetchItems)
+      .mockResolvedValueOnce({ data: { items: [{ id: "bank", syncStatus: "QUEUED", lastSyncedAt: null }] } } as never)
+      .mockResolvedValueOnce({ data: { items: [{ id: "bank", syncStatus: "SUCCEEDED", lastSyncedAt: "2026-02-20T12:00:00Z" }] } } as never);
+    await store.dispatch(fetchPlaidItems()); await flush();
+    expect(transactionAPI.fetchAll).toHaveBeenCalledTimes(2);
+    expect(budgetAPI.fetchAll).toHaveBeenCalledTimes(1);
+    await store.dispatch(fetchPlaidItems()); await flush();
+    expect(transactionAPI.fetchAll).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, category: "food" }));
+    expect(api.endpoints.getTransactions.select(scope)(store.getState()).data?.transaction.map((row) => row.id))
+      .toEqual(["added", "changed"]);
+    expect(budgetAPI.fetchAll).toHaveBeenCalledTimes(2);
+    expect(store.getState().plaid.ledgerRefresh?.status).toBe("updated");
+  } finally {
+    ledger.unsubscribe();
+    budget.unsubscribe();
+    store.dispatch(api.util.resetApiState());
+  }
+});
+
+test("a stale bank status response does not reset the current ledger", async () => {
+  const store = makeStore();
+  jest.mocked(transactionAPI.fetchAll).mockResolvedValue({ data: { transaction: [] } } as never);
+  const ledger = store.dispatch(api.endpoints.getTransactions.initiate(args));
+  await ledger.unwrap();
+  let resolveLate!: (value: Awaited<ReturnType<typeof plaidAPI.fetchItems>>) => void;
+  jest.mocked(plaidAPI.fetchItems)
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveLate = resolve; }))
+    .mockResolvedValueOnce({ data: { items: [] } } as never);
+  let generation = 100;
+  const identity = jest.spyOn(session, "sessionGeneration").mockImplementation(() => generation);
+  const stale = store.dispatch(fetchPlaidItems());
+  try {
+    generation += 1;
+    await store.dispatch(fetchPlaidItems());
+    resolveLate({ data: { items: [{ id: "old", lastSyncedAt: "2026-02-20T12:00:00Z" }] } } as never);
+    await stale; await flush();
+    expect(transactionAPI.fetchAll).toHaveBeenCalledTimes(1);
+    expect(store.getState().plaid.items).toEqual([]);
+    expect(store.getState().plaid.ledgerRefresh).toBeNull();
+  } finally {
+    identity.mockRestore();
+    ledger.unsubscribe();
+    store.dispatch(api.util.resetApiState());
+  }
+});
+
 test("income baseline invalidation refreshes selected and later cached months", async () => {
   const store = makeStore();
   (financialAPI.fetchReport as jest.Mock).mockImplementation(async a => ({ success: true, data: { ...data, year: a.currentYear, month: a.currentMonth } }));

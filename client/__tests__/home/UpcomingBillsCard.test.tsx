@@ -122,3 +122,78 @@ describe("UpcomingBillsCard", () => {
     expect(renderedText("was $15.49")).toBe(true);
   });
 });
+
+it("offers immediate Undo and an accessible list of saved hidden bills", () => {
+  const restore = jest.fn();
+  let tree!: renderer.ReactTestRenderer;
+  renderer.act(() => {
+    tree = renderer.create(
+      <Provider store={store}>
+        <UpcomingBillsCard
+          bills={[]}
+          currencyCode="USD"
+          onDismiss={jest.fn()}
+          hiddenBillActions={{
+            hiddenBills: [
+              { key: "NETFLIX", name: "Netflix" },
+              { key: "INTERNET", name: "INTERNET" },
+            ],
+            latestChange: { key: "NETFLIX", name: "Netflix", dismissed: true, status: "saved" },
+            onRestore: restore,
+          }}
+        />
+      </Provider>,
+    );
+  });
+
+  expect(renderedText("No visible upcoming bills")).toBe(true);
+  expect(textMock.mock.calls.map(([props]) => props)).toContainEqual(
+    expect.objectContaining({
+      accessibilityLiveRegion: "polite",
+      accessibilityRole: "alert",
+      children: "Netflix hidden.",
+    }),
+  );
+  const control = (label: string) =>
+    touchableOpacityMock.mock.calls.findLast(([props]) => props.accessibilityLabel === label)?.[0];
+
+  renderer.act(() => control("Undo hiding Netflix").onPress());
+  expect(restore).toHaveBeenLastCalledWith("NETFLIX");
+  expect(control("Hidden bills, 2").accessibilityState).toEqual({ expanded: false });
+  expect(control("Restore INTERNET")).toBeUndefined();
+
+  renderer.act(() => control("Hidden bills, 2").onPress());
+  expect(control("Hidden bills, 2").accessibilityState).toEqual({ expanded: true });
+  renderer.act(() => control("Restore INTERNET").onPress());
+  expect(restore).toHaveBeenLastCalledWith("INTERNET");
+  renderer.act(() => tree.unmount());
+});
+
+
+it("announces when a restore applies locally and could not be saved", () => {
+  let tree!: renderer.ReactTestRenderer;
+  renderer.act(() => {
+    tree = renderer.create(
+      <Provider store={store}>
+        <UpcomingBillsCard
+          bills={[makeBill()]}
+          currencyCode="USD"
+          onDismiss={jest.fn()}
+          hiddenBillActions={{
+            hiddenBills: [],
+            latestChange: { key: "NETFLIX", name: "Netflix", dismissed: false, status: "temporary" },
+            onRestore: jest.fn(),
+          }}
+        />
+      </Provider>,
+    );
+  });
+  expect(textMock.mock.calls.map(([props]) => props)).toContainEqual(
+    expect.objectContaining({
+      accessibilityLiveRegion: "polite",
+      accessibilityRole: "alert",
+      children: "Netflix restored. This change applies for now and could not be saved.",
+    }),
+  );
+  renderer.act(() => tree.unmount());
+});
