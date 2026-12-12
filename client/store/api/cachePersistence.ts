@@ -41,6 +41,7 @@ const isUnfilteredFirstPage = (arg: GetTransactionsArgs | undefined) =>
   !(arg.searchQuery ?? "").trim() &&
   !arg.budgetId &&
   !arg.category &&
+  !arg.ledgerKind &&
   arg.minAmount == null &&
   arg.maxAmount == null &&
   !arg.startDate &&

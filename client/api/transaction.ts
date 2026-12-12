@@ -17,6 +17,8 @@ export type {
   ITransactionResponse,
 };
 
+export type LedgerKind = "income" | "transfer_in" | "transfer_out";
+
 class TransactionAPI extends BaseAPI {
   async fetchAll({
     searchQuery,
@@ -26,6 +28,7 @@ class TransactionAPI extends BaseAPI {
     endDate,
     budgetId,
     category,
+    ledgerKind,
     minAmount,
     maxAmount,
     page = 1,
@@ -38,6 +41,7 @@ class TransactionAPI extends BaseAPI {
     endDate?: string | null;
     budgetId?: string | null;
     category?: string | null;
+    ledgerKind?: LedgerKind;
     minAmount?: number | null;
     maxAmount?: number | null;
     page?: number;
@@ -50,6 +54,7 @@ class TransactionAPI extends BaseAPI {
     if (endDate) params.endDate = endDate;
     if (budgetId) params.budgetId = budgetId;
     if (category) params.category = category;
+    if (ledgerKind) params.ledgerKind = ledgerKind;
     if (minAmount != null) params.minAmount = minAmount;
     if (maxAmount != null) params.maxAmount = maxAmount;
     return this.makeRequest("/transaction", {

@@ -80,7 +80,6 @@ export const useTransactionScreen = () => {
   const {
     searchQuery,
     setSearchQuery,
-    normalizedQuery,
     transactions,
     refreshTransactions,
     handleLoadMore,
@@ -93,6 +92,9 @@ export const useTransactionScreen = () => {
     currentYear: calendar.year,
     budgetId: selectedBudgetId,
     category: selectedCategory,
+    ledgerKind: filterCategoryId === "income"
+      || filterCategoryId === "transfer_in"
+      || filterCategoryId === "transfer_out" ? filterCategoryId : undefined,
     minAmount: selectedMinAmount,
     maxAmount: selectedMaxAmount,
   });

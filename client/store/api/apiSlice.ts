@@ -1,6 +1,8 @@
 import { createApi, fakeBaseQuery } from "@reduxjs/toolkit/query/react";
 import transactionClassificationAPI from "@/api/transactionClassification";
-import transactionAPI from "@/api/transaction";
+import transactionAPI, { type LedgerKind } from "@/api/transaction";
+import type { ThunkDispatch, UnknownAction } from "@reduxjs/toolkit";
+import { sessionGeneration } from "@/utils/session";
 import budgetAPI from "@/api/budget";
 import financialSummaryAPI from "@/api/financialSummary";
 import recurringAPI from "@/api/recurring";
@@ -42,6 +44,7 @@ export interface GetTransactionsArgs extends MonthArgs {
   endDate?: string | null;
   budgetId?: string | null;
   category?: string | null;
+  ledgerKind?: LedgerKind;
   minAmount?: number | null;
   maxAmount?: number | null;
   page?: number;
@@ -126,14 +129,14 @@ function mergeTransactions(
   const existing = current.transaction ?? [];
   const incomingItems = incoming.transaction ?? [];
   const page = arg.page ?? 1;
-  if (page <= 1) {
-    current.transaction = incomingItems;
-  } else {
-    const seen = new Set<string>();
-    for (const t of existing) if (t.id) seen.add(t.id);
-    const additions = incomingItems.filter((t) => !t.id || !seen.has(t.id));
-    current.transaction = [...existing, ...additions];
-  }
+  const seen = new Set<string>();
+  current.transaction = (page <= 1 ? incomingItems : [...existing, ...incomingItems])
+    .filter((row) => {
+      if (!row.id) return true;
+      if (seen.has(row.id)) return false;
+      seen.add(row.id);
+      return true;
+    });
 
   // Always store backend-authoritative pagination metadata verbatim; it is
   // never fabricated client-side, so cached months can't claim false
@@ -141,19 +144,79 @@ function mergeTransactions(
   if (incoming.pagination) current.pagination = incoming.pagination;
 }
 
-async function refreshClassificationQueries(_arg: unknown, { dispatch, getState, queryFulfilled }: any): Promise<void> {
-  try { await queryFulfilled; } catch { return; }
-  dispatch(api.util.invalidateTags(["Categories"]));
-  const entries = Object.values(getState().api.queries ?? {}) as any[];
-  for (const entry of entries) {
-    if (entry?.endpointName !== "getTransactions" || !entry.originalArgs) continue;
-    const running = dispatch(api.util.getRunningQueryThunk("getTransactions", entry.originalArgs));
-    if (running) { running.abort(); await running; }
-    dispatch(api.endpoints.getTransactions.initiate(
-      { ...entry.originalArgs, page: 1 }, { forceRefetch: true, subscribe: false },
+type LedgerDispatch = ThunkDispatch<unknown, unknown, UnknownAction>;
+
+export function resetLedgerPage(args: GetTransactionsArgs) {
+  return async (dispatch: LedgerDispatch) => {
+    const generation = sessionGeneration();
+    const running = dispatch(api.util.getRunningQueryThunk("getTransactions", args));
+    if (running) {
+      running.abort();
+      await running;
+    }
+    if (generation !== sessionGeneration()) return;
+    return dispatch(api.endpoints.getTransactions.initiate(
+      { ...args, page: 1 }, { forceRefetch: true, subscribe: false },
     ));
-  }
+  };
 }
+
+export function resetLedgerPages(months?: MonthKey[]) {
+  return (dispatch: LedgerDispatch, getState: () => unknown) => {
+    const state = getState() as Parameters<typeof api.util.selectCachedArgsForQuery>[0];
+    // RTK Query keeps live subscription counts in middleware. The Redux
+    // snapshot is batched, so it can still list a just-unmounted subscriber.
+    const subscriptions = dispatch(api.internalActions.internal_getRTKQSubscriptions()) as unknown as {
+      getSubscriptionCount: (queryCacheKey: string) => number;
+    };
+    return Promise.all(Object.entries(state.api.queries).map(([queryCacheKey, entry]) => {
+      if (entry?.endpointName !== "getTransactions") return;
+      const args = entry.originalArgs as unknown as GetTransactionsArgs;
+      if (months && !months.some(
+        ({ month, year }) => args.currentMonth === month && args.currentYear === year,
+      )) return;
+      if (subscriptions.getSubscriptionCount(queryCacheKey)) {
+        return dispatch(resetLedgerPage(args));
+      }
+      dispatch(api.util.getRunningQueryThunk("getTransactions", args))?.abort();
+      const key = queryCacheKey as Parameters<typeof api.internalActions.removeQueryResult>[0]["queryCacheKey"];
+      dispatch(api.internalActions.removeQueryResult({ queryCacheKey: key }));
+    }));
+  };
+}
+
+type LedgerMutationLifecycle = {
+  dispatch: LedgerDispatch;
+  queryFulfilled: Promise<unknown>;
+};
+
+async function refreshAfterLedgerMutation(
+  { dispatch, queryFulfilled }: LedgerMutationLifecycle,
+  refreshCategories = false,
+  months?: MonthKey[],
+) {
+  const generation = sessionGeneration();
+  try { await queryFulfilled; } catch { return; }
+  if (generation !== sessionGeneration()) return;
+  if (refreshCategories) dispatch(api.util.invalidateTags(["Categories"]));
+  await dispatch(resetLedgerPages(months));
+}
+
+const refreshLedgerAfterWrite = (_arg: unknown, lifecycle: LedgerMutationLifecycle) =>
+  refreshAfterLedgerMutation(lifecycle);
+
+const refreshLedgerAfterCreate = (transaction: CreateTransactionInput, lifecycle: LedgerMutationLifecycle) => {
+  const months: MonthKey[] = [];
+  if (transaction.month != null && transaction.year != null) {
+    months.push({ month: transaction.month, year: transaction.year });
+  }
+  const dateMonth = monthOfDate(transaction.date);
+  if (dateMonth) months.push(dateMonth);
+  return refreshAfterLedgerMutation(lifecycle, false, months);
+};
+
+const refreshClassificationQueries = (_arg: unknown, lifecycle: LedgerMutationLifecycle) =>
+  refreshAfterLedgerMutation(lifecycle, true);
 
 export const api = createApi({
   reducerPath: "api",
@@ -188,6 +251,7 @@ export const api = createApi({
             endDate: args.endDate ?? null,
             budgetId: args.budgetId ?? null,
             category: args.category ?? null,
+            ...(args.ledgerKind ? { ledgerKind: args.ledgerKind } : {}),
             minAmount: args.minAmount ?? null,
             maxAmount: args.maxAmount ?? null,
             page: args.page ?? 1,
@@ -222,6 +286,7 @@ export const api = createApi({
           a.startDate ?? null,
           a.endDate ?? null,
           canonicalLimit,
+          ...(a.ledgerKind ? [a.ledgerKind] : []),
         ])})`;
       },
       merge: mergeTransactions,
@@ -235,6 +300,7 @@ export const api = createApi({
           Boolean((currentArg?.searchQuery ?? "").trim()) ||
           Boolean(currentArg?.budgetId) ||
           Boolean(currentArg?.category) ||
+          Boolean(currentArg?.ledgerKind) ||
           currentArg?.minAmount != null ||
           currentArg?.maxAmount != null;
         return hasActiveFilters;
@@ -432,16 +498,7 @@ export const api = createApi({
           return { error: toError(e) };
         }
       },
-      /**
-       * NOTE: transaction mutations deliberately do NOT invalidate the
-       * `Transactions` tag. An invalidation-driven refetch reuses the entry's
-       * ORIGINAL args, which after load-more is a higher page whose
-       * merge-append can resurrect rows the server already deleted ("ghosts")
-       * and can even dedupe-race a concurrent page-1 refresh. Instead,
-       * `useTransactionSearch` resets to page 1 the moment a mutation starts;
-       * the args change + `refetchOnMountOrArgChange` produce one clean,
-       * authoritative page-1 REPLACE — the legacy post-mutation behavior.
-       */
+      onQueryStarted: refreshLedgerAfterCreate,
       invalidatesTags: (_r, _e, tx) => {
         const fromArgs =
           tx.month != null && tx.year != null
@@ -478,9 +535,8 @@ export const api = createApi({
           return { error: toError(e) };
         }
       },
+      onQueryStarted: refreshLedgerAfterWrite,
       invalidatesTags: () => {
-        // See createTransaction — Transactions refresh is handled by the
-        // page-1 reset, not tag invalidation (ghost-row prevention).
         return [
           // Reconciliation can change a counterpart in another month. The
           // API does not expose all affected months, so refresh derived totals.
@@ -504,9 +560,8 @@ export const api = createApi({
           return { error: toError(e) };
         }
       },
+      onQueryStarted: refreshLedgerAfterWrite,
       invalidatesTags: () => {
-        // See createTransaction — Transactions refresh is handled by the
-        // page-1 reset, not tag invalidation (ghost-row prevention).
         return [
           { type: "Categories" },
           { type: "Budgets" },
