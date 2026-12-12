@@ -92,8 +92,7 @@ function texts(tree: renderer.ReactTestRenderer) {
     .join(" | ");
 }
 const props: React.ComponentProps<typeof BudgetContent> = {
-  month: 1,
-  year: 2026,
+  get reporting() { return reporting; },
   searchQuery: "",
   refreshing: false,
   onSearchChange: jest.fn(),

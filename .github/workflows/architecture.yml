@@ -87,6 +87,10 @@ jobs:
       - run: npx tsc --noEmit --project tsconfig.json
       - run: npm run lint
       - run: npm test -- --runInBand --watchman=false
+      - name: Bundle Android with a synthetic API URL
+        run: npm run smoke:bundle
+        env:
+          EXPO_PUBLIC_API_BASE_URL: https://example.invalid/api
 
   release-image:
     name: Backend release image rehearsal

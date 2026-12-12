@@ -7,7 +7,7 @@
  * and pull-to-refresh.
  *
  * Budgets are delivered by the mocked budget API behind the RTK Query
- * `getBudgets` endpoint (the old budgetSlice seeding is gone).
+ * `getFinancialReport` endpoint (the old budgetSlice seeding is gone).
  */
 
 /// <reference types="jest" />
@@ -48,7 +48,16 @@ jest.mock("@/api/transaction", () => ({
   },
 }));
 
-const mockedFetchAll = budgetApi.fetchAll as jest.Mock;
+const mockedFetchAll = jest.fn();
+jest.mock("@/api/financialSummary", () => ({
+  __esModule: true,
+  default: {
+    fetchReport: async (args: {currentMonth: number; currentYear: number}) => {
+      const {data, success} = await mockedFetchAll(args);
+      return {success, data: {budgets: data, month: args.currentMonth, year: args.currentYear, currency: "CAD"}};
+    },
+  },
+}));
 
 type Screen = ReturnType<typeof useBudgetScreen>;
 
@@ -98,7 +107,7 @@ async function until(pred: () => boolean, tries = 300) {
 
 const budgetsSettled = (store: { getState(): unknown }) => {
   const list = Object.values((store.getState() as any).api.queries).filter(
-    (q: any) => q.endpointName === "getBudgets",
+    (q: any) => q.endpointName === "getFinancialReport",
   ) as any[];
   return list.length > 0 && list.every((q) => q.status === "fulfilled");
 };
@@ -112,6 +121,7 @@ function makeStore() {
       [api.reducerPath]: api.reducer,
     },
     middleware: (gDM) => gDM().concat(api.middleware),
+    enhancers: (defaults) => defaults({ autoBatch: false }),
   });
 }
 
@@ -119,7 +129,7 @@ async function setup(
   initialBudgets: IBudget[] = [],
   options: { awaitData?: boolean } = {},
 ) {
-  // Mounting the hook subscribes to getBudgets; the mocked API delivers the
+  // Mounting the hook subscribes to getFinancialReport; the mocked API delivers the
   // seed data (replaces old fetchBudgets.fulfilled dispatches).
   if (!mockedFetchAll.getMockImplementation()) {
     mockedFetchAll.mockResolvedValue({ success: true, data: initialBudgets });
@@ -227,6 +237,7 @@ describe("useBudgetScreen", () => {
       captured.current!.handleToggle(captured.current!.filteredBudgets[1]);
     });
 
+    expect(budgetApi.fetchAll).not.toHaveBeenCalled();
     expect(captured.current!.selectedBudget?.id).toBe("b");
   });
 
@@ -239,6 +250,7 @@ describe("useBudgetScreen", () => {
     renderer.act(() => {
       captured.current!.handleToggle(captured.current!.filteredBudgets[1]);
     });
+    expect(budgetApi.fetchAll).not.toHaveBeenCalled();
     expect(captured.current!.selectedBudget?.id).toBe("b");
 
     renderer.act(() => {

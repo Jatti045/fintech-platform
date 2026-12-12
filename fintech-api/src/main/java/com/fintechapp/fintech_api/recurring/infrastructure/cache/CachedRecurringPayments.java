@@ -16,7 +16,7 @@ public class CachedRecurringPayments {
     this.useCase = useCase;
   }
 
-  @Cacheable(cacheNames = CACHE_NAME, key = "#userId")
+  @Cacheable(sync = true, cacheNames = CACHE_NAME, key = "#userId")
   public Data read(String userId) {
     return new Data(
         useCase.execute(userId).stream()

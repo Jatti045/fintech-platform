@@ -33,6 +33,8 @@ Adds explicit monthly search scope, spending drill-down from budgets and monthly
 
 Java 17 architecture gates passed 28 tests. TypeScript, Expo lint and TZ=UTC Jest passed 695 tests. CI exercises owner isolation, date edges, pending selections, spend filters and atomic edits on PostgreSQL. Native sharing and on-device flow remain unverified.
 
+Integration with main at c1050fb preserves the budget report fixtures from #75 and the dependency pruning and Android bundle check from #74. The merged package manifest and lockfile agree, including the direct Expo file-system and sharing dependencies. GitHub Actions verifies the combined revision before merge.
+
 ## Independent review and disposition
 
 See PR for exact-head review and CI. Pending at submission.
