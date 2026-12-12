@@ -7,6 +7,7 @@ import {
   useTransactionMutationStatus,
 } from "@/hooks/useRedux";
 import { useGetBudgetsQuery, useGetTransactionCategoriesQuery } from "@/store/api/apiSlice";
+import { parseAmountFilter } from "@/utils/transaction/amountFilter";
 import { useRefresh } from "@/hooks/useRefresh";
 import { useTransactionDisplayAmounts } from "./useTransactionDisplayAmounts";
 import { useTransactionFilters } from "./useTransactionFilters";
@@ -71,10 +72,7 @@ export const useTransactionScreen = () => {
     filterCategoryId !== "transfer_in"
       ? filterCategoryId
       : null;
-  const selectedMinAmount =
-    minAmount.trim() === "" ? null : Number(minAmount) || 0;
-  const selectedMaxAmount =
-    maxAmount.trim() === "" ? null : Number(maxAmount) || 0;
+  const amountFilter = parseAmountFilter(minAmount, maxAmount);
 
   // ── Server feed (search + filters + pagination) ─────────────────────────
   const {
@@ -95,8 +93,8 @@ export const useTransactionScreen = () => {
     ledgerKind: filterCategoryId === "income"
       || filterCategoryId === "transfer_in"
       || filterCategoryId === "transfer_out" ? filterCategoryId : undefined,
-    minAmount: selectedMinAmount,
-    maxAmount: selectedMaxAmount,
+    minAmount: amountFilter.min,
+    maxAmount: amountFilter.max,
   });
   const isSearching = searchQuery.trim().length > 0;
 
@@ -114,8 +112,8 @@ export const useTransactionScreen = () => {
     budgets,
     {
       filterCategoryId,
-      minAmount,
-      maxAmount,
+      minAmount: amountFilter.min,
+      maxAmount: amountFilter.max,
     },
   );
 
@@ -281,7 +279,7 @@ export const useTransactionScreen = () => {
       loading={!feedError && isInitialLoading}
       updating={!feedError && isLoading && !isInitialLoading}
       filtered={
-        isSearching || filterCategoryId !== "all" || !!minAmount || !!maxAmount
+        isSearching || filterCategoryId !== "all" || amountFilter.min !== null || amountFilter.max !== null
       }
       onRetry={() => {
         void refreshTransactions();
@@ -316,6 +314,7 @@ export const useTransactionScreen = () => {
     maxAmount,
     setMaxAmount,
     clearFilters,
+    amountFilterError: amountFilter.error,
     sectionsWithTotals,
     keyExtractor,
     renderSectionHeader,

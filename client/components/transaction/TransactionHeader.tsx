@@ -31,6 +31,7 @@ export interface TransactionHeaderProps {
   maxAmount: string;
   onMaxAmountChange: (amount: string) => void;
   onClearFilters: () => void;
+  amountFilterError?: string | null;
   onSearchPress?: () => void;
   onFilterPress?: () => void;
   onCalendarPress?: () => void;
@@ -55,6 +56,7 @@ export default function TransactionHeader({
   maxAmount,
   onMaxAmountChange,
   onClearFilters,
+  amountFilterError,
   createAction,
 }: TransactionHeaderProps) {
   const { THEME } = useTheme();
@@ -100,6 +102,7 @@ export default function TransactionHeader({
         maxAmount={maxAmount}
         setMaxAmount={onMaxAmountChange}
         clearFilters={onClearFilters}
+        amountFilterError={amountFilterError}
       />
     </View>
   );
