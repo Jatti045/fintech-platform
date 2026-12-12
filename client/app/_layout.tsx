@@ -147,7 +147,6 @@ export function AppRoutes() {
         <Stack.Screen name="(tabs)" redirect={!homeAllowed} />
         <Stack.Screen name="(auth)" redirect={isAuthenticated} />
         <Stack.Screen name="account-setup" redirect={!setupRequired} />
-        <Stack.Screen name="dock-preview" redirect={!homeAllowed} />
       </Stack>
     </>
   );

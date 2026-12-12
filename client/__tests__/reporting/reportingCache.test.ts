@@ -62,7 +62,6 @@ test("invalid or wrong-month report responses fail rather than becoming zeros", 
 
 test("observing new bank-sync completion refreshes reports once", async () => {
   const store = makeStore();
-  store.dispatch(fetchPlaidItems.fulfilled([{ id: "bank", lastSyncedAt: "2026-02-18T00:00:00Z" } as any], "initial"));
   const report = store.dispatch(api.endpoints.getFinancialReport.initiate(args)); await report.unwrap();
   (plaidAPI.fetchItems as jest.Mock).mockResolvedValue({ data: { items: [{ id: "bank", lastSyncedAt: "2026-02-20T00:00:00Z" }] } });
   await store.dispatch(fetchPlaidItems()); await flush();
