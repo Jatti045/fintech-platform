@@ -44,6 +44,8 @@ export default function Index() {
     home.isCurrentMonth &&
     (!empty ||
       home.upcomingBills.length > 0 ||
+      home.hiddenBills.length > 0 ||
+      home.latestBillChange ||
       home.billsLoading ||
       home.billsError);
   const bills = showBills && (
@@ -54,6 +56,11 @@ export default function Index() {
       loading={home.billsLoading}
       error={home.billsError}
       onRetry={home.retryBills}
+      hiddenBillActions={{
+        hiddenBills: home.hiddenBills,
+        latestChange: home.latestBillChange,
+        onRestore: home.handleRestoreBill,
+      }}
     />
   );
 

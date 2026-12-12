@@ -6,7 +6,6 @@ import com.fintechapp.fintech_api.dto.transaction.TransactionsResponse;
 import com.fintechapp.fintech_api.model.Transaction;
 import com.fintechapp.fintech_api.model.TransactionType;
 import com.fintechapp.fintech_api.repository.TransactionRepository;
-import com.fintechapp.fintech_api.service.TransactionService;
 import jakarta.persistence.criteria.Predicate;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -14,25 +13,28 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-@Service
 public class TransactionLedgerReader {
   private static final int DEFAULT_PAGE = 1;
   private static final int DEFAULT_LIMIT = 20;
   private static final int MAX_LIMIT = 20;
 
   private final TransactionRepository transactionRepository;
+  private final Function<Transaction, TransactionsResponse.TransactionItem> project;
 
-  public TransactionLedgerReader(TransactionRepository transactionRepository) {
+  public TransactionLedgerReader(
+      TransactionRepository transactionRepository,
+      Function<Transaction, TransactionsResponse.TransactionItem> project) {
+    this.project = project;
     this.transactionRepository = transactionRepository;
   }
 
@@ -115,7 +117,7 @@ public class TransactionLedgerReader {
 
     TransactionsResponse.Data data =
         new TransactionsResponse.Data(
-            transactions.stream().map(TransactionService::toItem).toList(),
+            transactions.stream().map(project).toList(),
             new TransactionsResponse.Pagination(
                 pageNum, totalPages, totalCount, pageNum < totalPages, pageNum > 1, limitNum),
             new TransactionsResponse.Filters(

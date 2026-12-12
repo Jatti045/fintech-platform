@@ -23,6 +23,12 @@ import { NativeBankLinkUnavailable, openBankLink, type NativeBankLink } from "@/
 import { plaidNativeBankLink } from "@/features/banking/plaidNativeBankLink";
 import type { BankingApi } from "@/features/banking/bankingApi";
 
+export function needsSyncAttention(item: IPlaidItem) {
+  return item.status !== "REQUIRES_REAUTH"
+    && item.syncStatus !== "ACTION_REQUIRED"
+    && (item.syncError || item.syncStatus === "FAILED" || item.syncStatus === "RETRYING");
+}
+
 export function usePlaidHealth(
   native: NativeBankLink = plaidNativeBankLink,
   banking: Pick<BankingApi, "createUpdateLinkToken"> = plaidAPI,
@@ -51,11 +57,7 @@ export function usePlaidHealth(
   const reauthItems = items.filter((it) => it.status === "REQUIRES_REAUTH");
 
   /** Items whose last sync failed — drives the retry warning. */
-  const retryableItems = items.filter((it) =>
-    it.status !== "REQUIRES_REAUTH"
-    && it.syncStatus !== "ACTION_REQUIRED"
-    && (it.syncError || it.syncStatus === "FAILED" || it.syncStatus === "RETRYING"),
-  );
+  const retryableItems = items.filter(needsSyncAttention);
 
   /** Newest successful sync across all connections (for "Last synced"). */
   const lastSyncedAt = items.reduce<string | null>((latest, item) => {
@@ -67,20 +69,13 @@ export function usePlaidHealth(
   }, null);
 
   /** Pulls the current item list from the backend. */
-  const refreshItems = useCallback(async () => {
+  const refreshItems = useCallback(async (options?: { afterMutation: true }) => {
     try {
-      await dispatch(fetchPlaidItems());
+      await dispatch(fetchPlaidItems(options));
     } catch {
       // Handled by the slice; the UI stays usable and polling will retry.
     }
   }, [dispatch]);
-
-  const hasPendingSync = items.some((item) => item.syncStatus === "QUEUED" || item.syncStatus === "SYNCING");
-  useEffect(() => {
-    if (!hasPendingSync) return;
-    const timer = setInterval(() => { void dispatch(fetchPlaidItems()); }, 5000);
-    return () => clearInterval(timer);
-  }, [dispatch, hasPendingSync]);
 
   /**
    * Runs the update-mode Plaid Link flow for an item that needs re-auth.
@@ -105,7 +100,7 @@ export function usePlaidHealth(
         }, current, async () => {
           try {
             await dispatch(completeReauth(item.id)).unwrap();
-            if (current()) await dispatch(fetchPlaidItems());
+            if (current()) await dispatch(fetchPlaidItems({ afterMutation: true }));
           } catch (error) {
             if (current()) showAlert({
               title: "Reconnect Incomplete",
@@ -139,10 +134,12 @@ export function usePlaidHealth(
   /** Manually triggers a transaction sync and refreshes health once it starts. */
   const retrySync = useCallback(
     async (item: IPlaidItem) => {
+      const generation = sessionGeneration();
       try {
         await dispatch(triggerManualSync(item.id)).unwrap();
-        await refreshItems();
+        if (generation === sessionGeneration()) await refreshItems({ afterMutation: true });
       } catch (e) {
+        if (generation !== sessionGeneration()) return;
         showAlert({
           title: "Sync Failed",
           message: extractErrorMessage(e, "We couldn't start a sync right now."),
